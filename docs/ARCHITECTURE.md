@@ -72,7 +72,7 @@ User
 - `ResumeDescriptionService`：简历描述创建、复制、更新、归档、恢复和回滚。
 - `ResumePlanService`：简历方案、描述引用、描述切换和排序。
 - `ExportService`：解析引用、生成完整内容、写入不可变快照。
-- `AuthoringAgent`：按场景装配上下文、运行 Agent 循环，产出待用户采纳的写作提案；不直接写入资产（见 [ADR 009](adr/009-adopt-pydantic-ai-agent-engine.md)）。
+- `AuthoringAgent`：在对话中理解用户意图，调用读取工具与提案工具，产出待用户确认的操作；不直接写入资产（见 [ADR 009](adr/009-adopt-pydantic-ai-agent-engine.md)、[ADR 011](adr/011-conversation-centric-workbench.md)）。
 
 ### 4.3 仓储与适配器
 
