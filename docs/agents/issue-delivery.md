@@ -19,7 +19,7 @@ gh api repos/Aeside1/resume-workbench/issues/<n> --jq .issue_dependencies_summar
 
 - 标签必须是 `ready-for-agent`。是 `needs-triage` / `needs-info` 就**不要开工**，先按 `triage-labels.md` 收口问题，或回去问用户。
 - `blocked_by > 0` 就不算解锁，停下说明还缺哪一张。
-- 票面比一个切片大时先拆子 issue（`Part of #<n>`），不要在一个分支里塞两张票。
+- 票面比一个切片大时，在本地 `.worktrees/tickets/<n>/` 拆分为有序的本地执行 tickets（不发零散 GitHub 子 issues），在同一条 feature 分支上按本地 ticket 逐片提交，全部完成并过全绿关卡与 `code-review` 后整包合并进 `main` 推送 GitHub；不同独立 GitHub issue 仍坚持一票一分支，不在同一分支塞入两张无关 issue。
 - 票面口径与当前代码/文档冲突时，先指出冲突并确认，按字面实现过期口径是浪费。
 
 ## 1. 认领

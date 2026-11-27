@@ -6,6 +6,12 @@
 
 本仓库使用 **GitHub Issues** 管理需求规格和开发任务（仓库 `Aeside1/resume-workbench`），所有操作走 `gh` CLI。原先的 `.scratch/` 本地 Markdown 约定**已废弃**，不要再往那里写规格或任务。详见 `docs/agents/issue-tracker.md`。
 
+**Spec 拆分与交付粒度（本地 tickets + 整包 feature 合并）**：
+
+- **GitHub Issues 保持精炼**：仅承载顶层需求规格（`spec`）、独立功能或缺陷 issue，避免把过程性拆分碎票发上 GitHub。
+- **执行拆分子 tickets 仅落本地**：推进大型 `spec` 时拆分出的执行子 tickets 统一保存在本地 `.worktrees/tickets/<issue号>/`（已被 `.gitignore` 忽略，附本地看板与依赖关系），用于阶段规划与进度跟踪。
+- **整包 feature 合并交付**：同一 `spec` issue 下的全部本地 tickets 在该 issue 对应的单一 feature 分支与隔离 worktree 内按切片逐步提交；整体完成、全绿关卡并通过 `code-review` 后，作为一个完整 feature 合并进 `main` 推送 GitHub。
+
 ### Issue 起草与发布纪律
 
 **GitHub issue 是协作方的正式文档，不是草稿本。** 严禁边想边建、边建边改：先建票再连续 `gh issue edit` 换标题、扩范围、重写正文，视为违规。
@@ -34,7 +40,7 @@ GitHub 上的 **issue 与 PR（标题、正文、评论、review、标签、状�
 | 读票面 / 评论 / 依赖 / 标签 / PR diff | 允许 | — |
 | `--add-assignee @me`（认领） | 允许 | 用户说「认领 #n」「做这张票」 |
 | triage 标签（`needs-triage` → `ready-for-agent` 等） | **需授权** | 用户明确说「放行 / 打标签」；否则先问 |
-| 新建 issue / 子 issue | **需授权** | 用户明确要求新建 |
+| 新建独立 issue（执行拆分子 tickets 只落本地 `.worktrees/tickets/<n>/`，不建 GitHub 子 issue） | **需授权** | 用户明确要求新建 |
 | 评论（包括 `## Answer`、PR 评论、进展汇报） | **需授权** | 用户明确说「回填 / 发评论」；「帮我开着 PR」不等于「可以往 PR 上写评论」 |
 | 改标题 / 改正文 / 改 PR 描述 | **需授权** | 用户明确说「直接改」 |
 | 推分支（更新已有 PR 的 diff） | 需授权 | 用户要求「开 PR / 更新 PR」；只推代码，不碰 PR 文字 |
@@ -67,7 +73,7 @@ GitHub 上的 **issue 与 PR（标题、正文、评论、review、标签、状�
 
 - Agent 侧强制版：`.pi/skills/issue-delivery/SKILL.md`（skills 自动加载，也可 `/skill:issue-delivery`）。
 - 一句话启动：pi 里 `/claim-issue <编号或 URL>`（模板 `.pi/prompts/claim-issue.md`）。
-- 硬约束：一个 issue 一条 fork 分支（`<type>/<n>-<slug>`）一个 worktree（`.worktrees/issue<n>-<slug>`）；不动主工作区检出、容器与端口；关卡必须真跑；交付前必过 `code-review`；**issue 与 PR 上的任何写入（评论、改描述、标签、关票、合 PR）以「Issue / PR 写权限」那节的授权表为准——票面与 PR 不是草稿本**。
+- 硬约束：一个顶层 issue（含其下全部本地执行 tickets）对应一条 fork 分支（`<type>/<n>-<slug>`）和一个 worktree（`.worktrees/issue<n>-<slug>`），按本地切片分步提交、整包合并交付；不动主工作区检出、容器与端口；关卡必须真跑；交付前必过 `code-review`；**issue 与 PR 上的任何写入（评论、改描述、标签、关票、合 PR）以「Issue / PR 写权限」那节的授权表为准——票面与 PR 不是草稿本**。
 
 ## 前端组件与样式规范（HeroUI / React Aria）
 

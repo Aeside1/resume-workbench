@@ -21,7 +21,7 @@
 | 原本地结构 | GitHub 对应物 |
 |---|---|
 | `.scratch/<feature-slug>/spec.md` | 一个带 `spec` 标签的 issue，作为该功能的**父 issue** |
-| `.scratch/<feature-slug>/issues/NN-<slug>.md` | 一条独立 issue；在父 issue 的正文任务列表中登记，正文首行写 `Part of #<父 issue 号>` |
+| `.scratch/<feature-slug>/issues/NN-<slug>.md` | 执行期拆分子 tickets 仅落在本地 `.worktrees/tickets/<父 issue 号>/`（已被 `.gitignore` 忽略，不发上 GitHub），随父 issue 的单一 feature 分支整包合并；仅当某事项需独立立项或跨期独立排期时才建独立 GitHub issue，并按需以原生 `blocked_by` 关联 |
 | 文件顶部 `Status: <triage 标签>` | issue 上的 triage label（见 `triage-labels.md`） |
 | `## Comments` 章节 | issue 评论区 |
 | `## Answer` 章节 | 关闭时的一条评论（`gh issue close --comment`） |
