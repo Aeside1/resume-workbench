@@ -159,11 +159,11 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
     expect(screen.getByText('引入二级缓存降低延迟。')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '暂不可删除' })).toBeDisabled()
 
-    // 5. 改写简历亮点字符级对照视图
+    // 5. 改写简历亮点字符级对照视图（原文 / 新文）
     fireEvent.click(screen.getByRole('button', { name: '下一张卡片' }))
     expect(screen.getByText('修改')).toBeInTheDocument()
     expect(screen.getByText('原文')).toBeInTheDocument()
-    expect(screen.getByText('修改后')).toBeInTheDocument()
+    expect(screen.getByText('新文')).toBeInTheDocument()
     expect(document.querySelector('del')).toHaveTextContent('旧')
     expect(document.querySelector('ins')).toHaveTextContent('新')
   })
@@ -394,5 +394,86 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
     // 明确区块标签
     expect(screen.getByText('原文')).toBeInTheDocument()
     expect(screen.getByText('修改后')).toBeInTheDocument()
+  })
+
+  it('被引用拦截（reference_conflict）更新 reference_plan_names 时自动撤销该卡 confirm 为 undecided 并保留其他卡草稿', () => {
+    const c1 = makeCard({
+      card_id: 'c_keep_feedback',
+      path_names: ['经历A', '工作1', '版本一']
+    })
+    const c2Delete = makeCard({
+      card_id: 'c_delete_blocked',
+      operation: 'delete',
+      target_level: 'work_content',
+      target_id: 20,
+      path_names: ['经历A', '旧工作项'],
+      before_snapshot: { title: '旧工作项', detailed_record: '旧内容' },
+      proposed_payload: {},
+      reference_plan_names: []
+    })
+
+    const { rerender } = render(
+      <ConfirmCardDeck
+        turnId="turn_ref_reset"
+        cards={[c1, c2Delete]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    // 卡 1 填写并保存反馈，自动跳到卡 2
+    fireEvent.click(screen.getByRole('button', { name: '反馈' }))
+    fireEvent.change(screen.getByLabelText('对这张卡片的反馈'), { target: { value: '保留关键指标' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存反馈' }))
+    expect(screen.getByText('2 / 2')).toBeInTheDocument()
+
+    // 卡 2 先选「确认」，全部选定可提交
+    fireEvent.click(screen.getByRole('button', { name: '确认' }))
+    expect(screen.getByRole('button', { name: '提交本轮决定' })).toBeEnabled()
+
+    // 后端返回 409 reference_conflict 并带回 reference_plan_names
+    rerender(
+      <ConfirmCardDeck
+        turnId="turn_ref_reset"
+        cards={[
+          c1,
+          {
+            ...c2Delete,
+            reference_plan_names: ['后端校招方案'],
+            error_detail: '该具体工作内容正被简历方案引用'
+          }
+        ]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    // 卡 2 从 confirm 自动复位为 undecided（禁止提交与禁用确认按钮），卡 1 的反馈草稿仍完整保留
+    expect(screen.getByRole('button', { name: '暂不可删除' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '提交本轮决定' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '上一张卡片' }))
+    expect(screen.getByRole('button', { name: '反馈' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('保留关键指标')).toBeInTheDocument()
+  })
+
+  it('修改具体工作内容额外字段 result_data 与新建卡片统一展示「结果数据」', () => {
+    const updateWork = makeCard({
+      card_id: 'c_work_result',
+      operation: 'update',
+      target_level: 'work_content',
+      target_id: 22,
+      path_names: ['经历A', '网关治理'],
+      before_snapshot: { title: '网关治理', result_data: 'P99 180ms' },
+      proposed_payload: { result_data: 'P99 95ms' }
+    })
+    render(
+      <ConfirmCardDeck
+        turnId="turn_work_result"
+        cards={[updateWork]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+    expect(screen.getByText('结果数据')).toBeInTheDocument()
   })
 })

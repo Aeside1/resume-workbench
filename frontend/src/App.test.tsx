@@ -333,6 +333,7 @@ describe('身份切换（ADR 008 §2.4）', () => {
     mocked.workContents.mockResolvedValue([])
 
     await loginAs('privacy@example.com')
+    sessionStorage.setItem('resume-active-conversation-id', '101')
     goToModule('经历内容')
 
     await waitFor(() => expect(screen.getByText('账号专属经历')).toBeInTheDocument())
@@ -342,8 +343,9 @@ describe('身份切换（ADR 008 §2.4）', () => {
     const menu = openUserMenu()
     fireEvent.click(within(menu).getByRole('menuitem', { name: '退出登录' }))
 
-    // 退出后回到游客对话页，切至经历内容也看不到原账号专属经历
+    // 退出后回到游客对话页，清空激活对话记忆，切至经历内容也看不到原账号专属经历
     await waitFor(() => expect(screen.getByRole('region', { name: '登录后使用 Agent 对话' })).toBeInTheDocument())
+    expect(sessionStorage.getItem('resume-active-conversation-id')).toBeNull()
     goToModule('经历内容')
     expect(await screen.findByText('示例内容 · 只读')).toBeInTheDocument()
     expect(screen.queryByText('账号专属经历')).not.toBeInTheDocument()

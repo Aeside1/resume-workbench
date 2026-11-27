@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Button } from '@heroui/react'
 import { ChevronsUpDown, RotateCcw } from 'lucide-react'
 import MarkdownIt from 'markdown-it'
 import type { ConfirmationCardPayload } from '../../api'
+import { useMediaQuery } from '../useMediaQuery'
+import { WORK_CONTENT_FIELD_LABELS } from './conversationState'
 import { buildWindows, diffBlocks, diffChars, splitBlocks, type BlockOp, type Segment } from './diff'
 
 const CONTEXT_BLOCKS = 1
@@ -80,21 +82,6 @@ function InlineCharText({ segments, mode }: { segments: Segment[]; mode: 'old' |
   )
 }
 
-function useCompactDiff(): boolean {
-  const read = () => (typeof window === 'undefined' ? false : window.matchMedia(COMPACT_DIFF_QUERY).matches)
-  const [matches, setMatches] = useState(read)
-
-  useEffect(() => {
-    const list = window.matchMedia(COMPACT_DIFF_QUERY)
-    const sync = () => setMatches(list.matches)
-    sync()
-    list.addEventListener('change', sync)
-    return () => list.removeEventListener('change', sync)
-  }, [])
-
-  return matches
-}
-
 const FIELD_LABELS: Record<string, string> = {
   name: '经历名称',
   type: '经历类型',
@@ -102,11 +89,7 @@ const FIELD_LABELS: Record<string, string> = {
   start_date: '开始时间',
   end_date: '结束时间',
   description: '背景描述',
-  title: '工作标题',
-  detailed_record: '详细工作内容',
-  technical_materials: '技术材料',
-  result_data: '成果与数据',
-  supplementary_notes: '补充说明',
+  ...WORK_CONTENT_FIELD_LABELS,
   label: '亮点标签',
   content: '亮点正文'
 }
@@ -121,12 +104,14 @@ function CharPairDiff({
   beforeText,
   afterText,
   isCompact,
-  isHighlight = false
+  isHighlight = false,
+  afterLabel = '修改后'
 }: {
   beforeText: string
   afterText: string
   isCompact: boolean
   isHighlight?: boolean
+  afterLabel?: string
 }) {
   const segments = useMemo(() => diffChars(beforeText, afterText), [beforeText, afterText])
   const contentClass = isHighlight ? 'cc-highlight' : ''
@@ -144,7 +129,7 @@ function CharPairDiff({
         </div>
       </div>
       <div className="cc-pair-col">
-        <span className="cc-pair-label">修改后</span>
+        <span className="cc-pair-label">{afterLabel}</span>
         <div className={isHighlight ? 'cc-pair-text' : 'cc-pair-box cc-pair-box--new'}>
           {isHighlight ? (
             <DiffMarkdown markedSegments={segments} mode="new" className={contentClass} />
@@ -299,7 +284,7 @@ function WorkContentMarkdownDiff({
 }
 
 export function EditDiffBody({ card }: { card: ConfirmationCardPayload }) {
-  const isCompact = useCompactDiff()
+  const isCompact = useMediaQuery(COMPACT_DIFF_QUERY)
   const snapshot = card.before_snapshot ?? {}
   const proposed = card.proposed_payload
 
@@ -320,6 +305,7 @@ export function EditDiffBody({ card }: { card: ConfirmationCardPayload }) {
               beforeText={formatFieldText('label', snapshot.label)}
               afterText={formatFieldText('label', proposed.label)}
               isCompact={isCompact}
+              afterLabel="新文"
             />
           </div>
         )}
@@ -329,6 +315,7 @@ export function EditDiffBody({ card }: { card: ConfirmationCardPayload }) {
             afterText={afterContent}
             isCompact={isCompact}
             isHighlight
+            afterLabel="新文"
           />
         )}
       </div>

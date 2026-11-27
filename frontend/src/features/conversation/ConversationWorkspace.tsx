@@ -19,6 +19,7 @@ import {
   type ConversationSummaryView
 } from '../../api'
 import { isGuestSession, type Session } from '../../session'
+import { useMediaQuery } from '../useMediaQuery'
 import { ConfirmCardBody, SafeMarkdown } from './ConfirmCardBody'
 import { ConfirmCardDeck } from './ConfirmCardDeck'
 import { ConversationComposer } from './ConversationComposer'
@@ -27,10 +28,13 @@ import {
   applyConversationEvent,
   applySettledTurn,
   applyTurnConflicts,
+  clearActiveConversationStorage,
   createEmptyConversationState,
   deriveConversationContextTags,
   formatConversationError,
   hydrateConversationState,
+  readActiveConversationStorage,
+  writeActiveConversationStorage,
   type ConversationTurnState,
   type ConversationViewState,
   type ExperienceContextGroupNode,
@@ -39,39 +43,6 @@ import {
 import { readRuntimeModelConfigPayload } from './modelSettings'
 
 const COMPACT_MEDIA_QUERY = '(max-width: 640px)'
-const ACTIVE_CONVERSATION_STORAGE_KEY = 'resume-active-conversation-id'
-
-function readStoredConversationId(): number | null {
-  if (typeof window === 'undefined' || !window.sessionStorage) return null
-  const raw = window.sessionStorage.getItem(ACTIVE_CONVERSATION_STORAGE_KEY)
-  if (!raw) return null
-  const parsed = Number(raw)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
-}
-
-function writeStoredConversationId(id: number | null): void {
-  if (typeof window === 'undefined' || !window.sessionStorage) return
-  if (id === null) {
-    window.sessionStorage.removeItem(ACTIVE_CONVERSATION_STORAGE_KEY)
-    return
-  }
-  window.sessionStorage.setItem(ACTIVE_CONVERSATION_STORAGE_KEY, String(id))
-}
-
-function useCompactMediaQuery(): boolean {
-  const read = () => (typeof window === 'undefined' ? false : window.matchMedia(COMPACT_MEDIA_QUERY).matches)
-  const [matches, setMatches] = useState(read)
-
-  useEffect(() => {
-    const list = window.matchMedia(COMPACT_MEDIA_QUERY)
-    const sync = () => setMatches(list.matches)
-    sync()
-    list.addEventListener('change', sync)
-    return () => list.removeEventListener('change', sync)
-  }, [])
-
-  return matches
-}
 
 export type ConversationWorkspaceProps = {
   session: Session
@@ -227,7 +198,7 @@ export function ConversationWorkspace({
   onExploreSamples
 }: ConversationWorkspaceProps) {
   const isGuest = isGuestSession(session)
-  const isCompact = useCompactMediaQuery()
+  const isCompact = useMediaQuery(COMPACT_MEDIA_QUERY)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const closeHistory = useCallback(() => setIsHistoryOpen(false), [])
   const isHistoryPanelOpen = isCompact && isHistoryOpen
@@ -404,7 +375,7 @@ export function ConversationWorkspace({
     setSelectedContextRefs([])
     setTurnSubmitErrors({})
     setGlobalError(null)
-    if (!isGuest) writeStoredConversationId(null)
+    if (!isGuest) clearActiveConversationStorage()
     closeHistory()
   }, [abortActiveStream, closeHistory, isGuest])
 
@@ -419,13 +390,13 @@ export function ConversationWorkspace({
         const detail = await api.conversation(session.token, id)
         const hydrated = hydrateConversationState(detail)
         setConversation(hydrated)
-        if (!isGuest) writeStoredConversationId(detail.id)
+        if (!isGuest) writeActiveConversationStorage(detail.id)
         if (detail.status === 'running') {
           void startStream(detail.id, hydrated.lastSeq)
         }
       } catch (err) {
         if (options?.silentMissing && err instanceof ApiError && err.status === 404) {
-          if (!isGuest) writeStoredConversationId(null)
+          if (!isGuest) clearActiveConversationStorage()
           return
         }
         setGlobalError(formatConversationError(err, '加载对话详情失败'))
@@ -438,7 +409,7 @@ export function ConversationWorkspace({
   useEffect(() => {
     if (isGuest || restoredSessionRef.current) return
     restoredSessionRef.current = true
-    const storedId = readStoredConversationId()
+    const storedId = readActiveConversationStorage()
     if (storedId !== null) {
       void handleSelectConversation(storedId, { silentMissing: true })
     }
@@ -464,8 +435,8 @@ export function ConversationWorkspace({
         setHistoryList((prev) => prev.filter((item) => item.id !== id))
         if (conversation.conversationId === id) {
           handleNewConversation()
-        } else if (!isGuest && readStoredConversationId() === id) {
-          writeStoredConversationId(null)
+        } else if (!isGuest && readActiveConversationStorage() === id) {
+          clearActiveConversationStorage()
         }
       } catch (err) {
         setGlobalError(formatConversationError(err, '删除对话失败，请稍后重试'))
@@ -527,7 +498,7 @@ export function ConversationWorkspace({
       if (targetConversationId === null) {
         const created = await api.createConversation(session.token)
         targetConversationId = created.id
-        if (!isGuest) writeStoredConversationId(created.id)
+        if (!isGuest) writeActiveConversationStorage(created.id)
         setConversation((prev) => ({
           ...prev,
           conversationId: created.id,

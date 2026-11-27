@@ -124,13 +124,15 @@ export function ConfirmCardDeck({
     setActiveIndex((idx) => (cards.length === 0 ? 0 : Math.min(idx, cards.length - 1)))
   }, [cards.length])
 
-  // 当后端返回 stale 标记时，撤销该卡原本可能选中的 confirm 决定，保留其余卡选择与全部草稿
+  // 当后端返回 stale 标记或存在引用删除阻断时，撤销该卡原本可能选中的 confirm 决定，保留其余卡选择与全部草稿
   useEffect(() => {
     setDecisions((prev) => {
       let changed = false
       const next = { ...prev }
       for (const card of cards) {
-        if (card.status === 'stale' && next[card.card_id] === 'confirm') {
+        const isBlockedDelete =
+          card.operation === 'delete' && card.reference_plan_names.length > 0
+        if ((card.status === 'stale' || isBlockedDelete) && next[card.card_id] === 'confirm') {
           next[card.card_id] = 'undecided'
           changed = true
         }

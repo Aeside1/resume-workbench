@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button } from '@heroui/react'
 import MarkdownIt from 'markdown-it'
 import type { ConfirmationCardPayload } from '../../api'
+import { WORK_CONTENT_FIELD_LABELS } from './conversationState'
 import { EditDiffBody } from './EditDiffBody'
 
 const md = new MarkdownIt({ html: false, breaks: true, linkify: true })
@@ -77,9 +78,12 @@ export function ConfirmCardBody({ card }: { card: ConfirmationCardPayload }) {
     const title = typeof proposed_payload.title === 'string' ? proposed_payload.title : ''
     const sections = [
       proposed_payload.detailed_record,
-      proposed_payload.technical_materials && `**技术材料**：${proposed_payload.technical_materials}`,
-      proposed_payload.result_data && `**结果数据**：${proposed_payload.result_data}`,
-      proposed_payload.supplementary_notes && `**补充说明**：${proposed_payload.supplementary_notes}`
+      proposed_payload.technical_materials &&
+        `**${WORK_CONTENT_FIELD_LABELS.technical_materials}**：${proposed_payload.technical_materials}`,
+      proposed_payload.result_data &&
+        `**${WORK_CONTENT_FIELD_LABELS.result_data}**：${proposed_payload.result_data}`,
+      proposed_payload.supplementary_notes &&
+        `**${WORK_CONTENT_FIELD_LABELS.supplementary_notes}**：${proposed_payload.supplementary_notes}`
     ]
       .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
       .join('\n\n')

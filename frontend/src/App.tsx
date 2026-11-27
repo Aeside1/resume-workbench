@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { api, AuthResponse } from './api'
 import { AuthPage } from './features/AuthPage'
+import { clearActiveConversationStorage } from './features/conversation/conversationState'
 import { WorkbenchShell } from './features/WorkbenchShell'
 import { GUEST_SESSION, isGuestSession, type Session } from './session'
 
@@ -41,6 +42,7 @@ export function App() {
   const requestAuth = () => setIsAuthOpen(true)
 
   const signOut = () => {
+    clearActiveConversationStorage()
     persist(null)
     setIsAuthOpen(false)
   }

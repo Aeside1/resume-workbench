@@ -3,6 +3,7 @@ import { Button, CloseIcon } from '@heroui/react'
 import { FileText } from 'lucide-react'
 import type { Session } from '../session'
 import { GlobalTopbar, type AppNavItem } from './GlobalTopbar'
+import { useMediaQuery } from './useMediaQuery'
 
 export type { AppNavItem } from './GlobalTopbar'
 
@@ -20,21 +21,6 @@ export type AppShellMode = 'conversation' | 'hub' | 'workspace'
  * `> 640px` 时直接在顶栏展示全部全高带图标页签。
  */
 const COMPACT_NAV_MEDIA_QUERY = '(max-width: 640px)'
-
-function useMediaQuery(query: string): boolean {
-  const read = () => (typeof window === 'undefined' ? false : window.matchMedia(query).matches)
-  const [matches, setMatches] = useState(read)
-
-  useEffect(() => {
-    const list = window.matchMedia(query)
-    const sync = () => setMatches(list.matches)
-    sync()
-    list.addEventListener('change', sync)
-    return () => list.removeEventListener('change', sync)
-  }, [query])
-
-  return matches
-}
 
 type Props = {
   session: Session

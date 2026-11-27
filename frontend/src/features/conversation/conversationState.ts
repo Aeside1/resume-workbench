@@ -9,6 +9,37 @@ import {
   type DecisionConflict
 } from '../../api'
 
+export const WORK_CONTENT_FIELD_LABELS = {
+  title: '工作标题',
+  detailed_record: '详细工作内容',
+  technical_materials: '技术材料',
+  result_data: '结果数据',
+  supplementary_notes: '补充说明'
+} as const
+
+export const ACTIVE_CONVERSATION_STORAGE_KEY = 'resume-active-conversation-id'
+
+export function readActiveConversationStorage(): number | null {
+  if (typeof window === 'undefined' || !window.sessionStorage) return null
+  const raw = window.sessionStorage.getItem(ACTIVE_CONVERSATION_STORAGE_KEY)
+  if (!raw) return null
+  const parsed = Number(raw)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+}
+
+export function writeActiveConversationStorage(id: number | null): void {
+  if (typeof window === 'undefined' || !window.sessionStorage) return
+  if (id === null) {
+    window.sessionStorage.removeItem(ACTIVE_CONVERSATION_STORAGE_KEY)
+    return
+  }
+  window.sessionStorage.setItem(ACTIVE_CONVERSATION_STORAGE_KEY, String(id))
+}
+
+export function clearActiveConversationStorage(): void {
+  writeActiveConversationStorage(null)
+}
+
 export function sanitizeSensitiveErrorText(raw: string): string {
   return raw
     .replace(/\b(sk-[A-Za-z0-9_-]{8,})\b/g, '[已脱敏密钥]')
