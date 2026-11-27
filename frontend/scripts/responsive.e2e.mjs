@@ -140,6 +140,119 @@ const planArchives = [
   { id: 61, plan_id: 1, source: 'revision', summary: '调整条目顺序', created_at: '2024-01-02T10:15:00Z' }
 ]
 
+const conversationSummary = {
+  id: 1,
+  title: '长路径确认卡片响应检查',
+  title_locked: true,
+  status: 'awaiting_decision',
+  active_turn_id: 'turn_demo',
+  has_pending_cards: true,
+  total_requests: 1,
+  total_tool_calls: 2,
+  total_input_tokens: 100,
+  total_output_tokens: 120,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z'
+}
+
+const demoCards = [
+  {
+    card_id: 'turn_demo_card_1',
+    turn_id: 'turn_demo',
+    operation: 'create',
+    target_level: 'resume_highlight',
+    target_id: null,
+    parent_id: 20,
+    path_names: [
+      '星河科技 · 后端开发与高并发交易平台核心链路实习项目',
+      '订单查询性能优化与支付对账自动化规则引擎重构项目',
+      '技术深度版：一个超长的亮点标签名称用来检验窄屏折行'
+    ],
+    target_version: null,
+    before_snapshot: null,
+    proposed_payload: {
+      label: '技术深度版：一个超长的亮点标签名称用来检验窄屏折行',
+      content: `设计并实现支付对账规则引擎，支撑每日自动对账与长链接验证：${LONG_TOKEN}`
+    },
+    reference_plan_names: [],
+    has_next_layer: false,
+    status: 'pending',
+    decision: null,
+    feedback: null,
+    error_detail: null,
+    applied_entity_id: null
+  },
+  {
+    card_id: 'turn_demo_card_2',
+    turn_id: 'turn_demo',
+    operation: 'delete',
+    target_level: 'resume_highlight',
+    target_id: 30,
+    parent_id: 20,
+    path_names: ['星河科技', '内部运维脚本', '精简版'],
+    target_version: '2026-01-01T00:00:00Z',
+    before_snapshot: {
+      label: '精简版',
+      content: '维护团队内部发布与巡检脚本，降低日常运维人力成本。'
+    },
+    proposed_payload: {},
+    reference_plan_names: ['2026 秋招后端主投方案', '高并发专项投递简历'],
+    has_next_layer: false,
+    status: 'pending',
+    decision: null,
+    feedback: null,
+    error_detail: null,
+    applied_entity_id: null
+  }
+]
+
+const conversationDetail = {
+  ...conversationSummary,
+  events: [
+    {
+      id: 1,
+      seq: 1,
+      turn_id: 'turn_demo',
+      event_type: 'user_message',
+      payload: { turn_id: 'turn_demo', content: '请为支付对账自动化提炼简历亮点', context_refs: [] },
+      created_at: '2026-01-01T00:00:00Z'
+    },
+    {
+      id: 2,
+      seq: 2,
+      turn_id: 'turn_demo',
+      event_type: 'step',
+      payload: { turn_id: 'turn_demo', phase: 'tool_result', tool_name: 'read_work_content', tool_call_id: 'tc_1' },
+      created_at: '2026-01-01T00:00:01Z'
+    },
+    {
+      id: 3,
+      seq: 3,
+      turn_id: 'turn_demo',
+      event_type: 'text_delta',
+      payload: { turn_id: 'turn_demo', delta: '我已整理好提议卡片，请审阅并完成本轮决定。' },
+      created_at: '2026-01-01T00:00:02Z'
+    },
+    {
+      id: 4,
+      seq: 4,
+      turn_id: 'turn_demo',
+      event_type: 'proposal',
+      payload: demoCards[0],
+      created_at: '2026-01-01T00:00:03Z'
+    },
+    {
+      id: 5,
+      seq: 5,
+      turn_id: 'turn_demo',
+      event_type: 'proposal',
+      payload: demoCards[1],
+      created_at: '2026-01-01T00:00:04Z'
+    }
+  ],
+  turns: [{ turn_id: 'turn_demo', settled: false, cards: demoCards }]
+}
+
 const browser = await puppeteer.launch({
   executablePath: process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   headless: true,
@@ -191,6 +304,21 @@ page.on('request', async (request) => {
   if (p === '/api/resume-plans/1/document') return json(planDocument)
   if (p === '/api/resume-plans/1/archives') return json(planArchives)
   if (p === '/api/resume-plans/1/candidates') return json({ experience_groups: [] })
+  if (p === '/api/conversations') return json([conversationSummary])
+  if (p === '/api/conversations/1' && method === 'GET') return json(conversationDetail)
+  if (p === '/api/conversations/1/turns/turn_demo/decisions' && method === 'POST') {
+    return json({
+      conversation_id: 1,
+      turn_id: 'turn_demo',
+      status: 'idle',
+      cards: [
+        { ...demoCards[0], status: 'applied', decision: 'confirm', applied_entity_id: 901 },
+        { ...demoCards[1], status: 'rejected', decision: 'reject' }
+      ],
+      auto_continued: false,
+      next_turn_id: null
+    })
+  }
 
   errors.push('未配置测试请求：' + method + ' ' + p)
   return request.respond({ status: 500, headers })
@@ -430,6 +558,47 @@ try {
       } finally {
         await page.keyboard.press('Escape')
         await pause(150)
+      }
+    })
+
+    await check(`${prefix} 长路径只读确认卡片：不越界、无横向滚动、触控达标`, async () => {
+      if (tier.width <= 640) {
+        await clickButtonByLabel('打开对话历史')
+        await page.waitForSelector('.conversation-history--drawer-open')
+        await pause(200)
+      }
+      await clickElement('.conversation-history-item')
+      await page.waitForSelector('.cc-card')
+      await pause(200)
+      await assertNoHorizontalScroll(`${prefix} 长路径确认卡片`)
+      const cardBoxes = await page.$eval('.cc-card', (el) => {
+        const pathEl = el.querySelector('.cc-card-path')
+        const bodyEl = el.querySelector('.cc-card-body')
+        return {
+          cardOverflow: el.scrollWidth > el.clientWidth + 1,
+          pathOverflow: pathEl ? pathEl.scrollWidth > pathEl.clientWidth + 1 : false,
+          bodyOverflow: bodyEl ? bodyEl.scrollWidth > bodyEl.clientWidth + 1 : false
+        }
+      })
+      assert.equal(cardBoxes.cardOverflow, false, `${prefix} 确认卡片自身内容横向溢出`)
+      assert.equal(cardBoxes.pathOverflow, false, `${prefix} 确认卡片头部路径横向溢出`)
+      assert.equal(cardBoxes.bodyOverflow, false, `${prefix} 确认卡片正文横向溢出`)
+
+      if (tier.width <= 1024) {
+        const small = await smallTouchTargets()
+        assert.deepEqual(small, [], `${prefix} 确认卡片内不达 44×44 的元素：${small.join(' | ')}`)
+      }
+      await page.screenshot({ path: path.join(artifacts, `${prefix}-00d-confirm-card.png`), fullPage: true })
+
+      if (tier.width === 1440) {
+        await clickElement('.cc-card-actions .cc-decision-btn--confirm')
+        await pause(100)
+        await clickElement('.cc-card-actions .cc-decision-btn--reject')
+        await pause(100)
+        await clickElement('.cc-round-submit')
+        await page.waitForSelector('.cc-committed-list')
+        await pause(150)
+        await page.screenshot({ path: path.join(artifacts, `${prefix}-00e-confirm-summary.png`), fullPage: true })
       }
     })
 

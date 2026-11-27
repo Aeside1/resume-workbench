@@ -1,0 +1,674 @@
+/* ==========================================================================
+   Confirmation Cards & Message Thread (2.0 对话流与只读确认卡片，严格对齐定稿原型)
+   只使用 HeroUI 语义变量，浅/深色自动跟随，禁用 !important。
+   ========================================================================== */
+
+.cc-thread {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 24px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.cc-user {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cc-user-bubble {
+  max-width: 80%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface-secondary);
+  color: var(--foreground);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cc-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cc-agent-name {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.cc-agent-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  line-height: 1.7;
+  min-width: 0;
+}
+
+.cc-agent-thinking {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.cc-process-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.cc-process-toggle:hover {
+  color: var(--foreground);
+  background: var(--surface-secondary);
+}
+
+.cc-process-list {
+  margin: 6px 0 0;
+  padding-left: 22px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cc-turn-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--danger-soft-foreground);
+  font-size: 0.875rem;
+}
+
+/* ---------------- 确认卡片 */
+
+.cc-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cc-card {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--proposal-tint, var(--surface));
+  overflow: hidden;
+  min-width: 0;
+}
+
+.cc-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--proposal-accent, var(--default));
+}
+
+.cc-card--create {
+  --proposal-tint: color-mix(in srgb, var(--success) 8%, var(--surface));
+  --proposal-accent: var(--success);
+}
+
+.cc-card--update {
+  --proposal-tint: color-mix(in srgb, var(--warning) 8%, var(--surface));
+  --proposal-accent: var(--warning);
+}
+
+.cc-card--archive {
+  --proposal-tint: color-mix(in srgb, var(--default) 8%, var(--surface));
+  --proposal-accent: var(--default);
+}
+
+.cc-card--delete {
+  --proposal-tint: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  --proposal-accent: var(--danger);
+}
+
+.cc-card-header {
+  padding: 12px 16px 12px 20px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.cc-card-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.cc-card-category {
+  flex: none;
+}
+
+.cc-card-category-label {
+  display: block;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--proposal-accent);
+}
+
+.cc-card--archive .cc-card-category-label {
+  color: var(--foreground);
+}
+
+.cc-card-path {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.35;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.cc-path-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cc-path-sep {
+  flex: none;
+  color: var(--muted);
+}
+
+.cc-path-name {
+  color: var(--foreground);
+  white-space: normal;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.cc-card-body {
+  padding: 12px 16px 12px 20px;
+  background: transparent;
+  min-width: 0;
+}
+
+.cc-card-body--readonly {
+  border-top: 1px solid var(--separator);
+}
+
+.cc-card-conflict {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 16px 10px 20px;
+  border-top: 1px solid var(--separator);
+  background: var(--danger-soft);
+  color: var(--danger-soft-foreground);
+  font-size: 0.8125rem;
+}
+
+.cc-card-conflict-body {
+  min-width: 0;
+}
+
+.cc-card-conflict-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.cc-card-conflict-msg {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.cc-card-feedback-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 16px 10px 20px;
+  border-top: 1px solid var(--separator);
+  background: var(--surface-secondary);
+}
+
+.cc-card-feedback-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.cc-card-feedback-note {
+  padding: 9px 16px 9px 20px;
+  border-top: 1px solid var(--separator);
+  background: var(--surface-secondary);
+  font-size: 0.8125rem;
+}
+
+.cc-card-feedback-note.is-inactive {
+  opacity: 0.65;
+}
+
+.cc-card-feedback-note.is-inline {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+}
+
+.cc-card-feedback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-card-feedback-head > span {
+  color: var(--muted);
+}
+
+.cc-card-feedback-note p {
+  margin: 4px 0 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.cc-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--separator);
+}
+
+.cc-card-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.cc-card-actions .cc-decision-btn:not(.is-selected) {
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  font-weight: 500;
+}
+
+.cc-card-actions .cc-decision-btn--feedback:not(.is-selected):hover:not(:disabled):not([data-disabled="true"]) {
+  background: var(--surface-secondary);
+  color: var(--accent-soft-foreground);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.cc-card-actions .cc-decision-btn--reject:not(.is-selected):hover:not(:disabled):not([data-disabled="true"]) {
+  background: var(--surface-secondary);
+  color: var(--danger-soft-foreground);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+}
+
+.cc-card-actions .cc-decision-btn--confirm:not(.is-selected):hover:not(:disabled):not([data-disabled="true"]) {
+  background: var(--surface-secondary);
+  color: var(--success-soft-foreground);
+  border-color: color-mix(in srgb, var(--success) 50%, var(--border));
+}
+
+.cc-card-actions .cc-decision-btn.is-selected {
+  font-weight: 600;
+}
+
+.cc-card-actions .cc-decision-btn--feedback.is-selected {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.cc-card-actions .cc-decision-btn--reject.is-selected {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+.cc-card-actions .cc-decision-btn--confirm.is-selected,
+.cc-card-actions .cc-decision-btn--confirm.is-selected:hover:not(:disabled):not([data-disabled="true"]) {
+  background: var(--success);
+  color: var(--success-foreground);
+  border-color: var(--success);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px color-mix(in srgb, var(--success) 32%, transparent);
+}
+
+.cc-card--done {
+  background: transparent;
+}
+
+.cc-done-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-card--done.is-rejected .cc-done-row {
+  color: var(--muted);
+}
+
+.cc-done-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cc-done-toggle {
+  flex: none;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.cc-link {
+  flex: none;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cc-committed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-round-error {
+  padding: 8px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--danger-soft-foreground);
+  font-size: 0.8125rem;
+}
+
+.cc-round-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+  padding: 6px 8px;
+  font-size: 0.8125rem;
+}
+
+.cc-card-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--foreground);
+}
+
+.cc-card-pager-count {
+  min-width: 36px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-round-submit {
+  margin-left: auto;
+}
+
+/* ---------------- 正文各操作类型排版 */
+
+.cc-md {
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.cc-md > :first-child {
+  margin-top: 0;
+}
+
+.cc-md > :last-child {
+  margin-bottom: 0;
+}
+
+.cc-md h1,
+.cc-md h2,
+.cc-md h3 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin: 0.4em 0 0.2em;
+}
+
+.cc-md p {
+  margin: 0.35em 0;
+}
+
+.cc-md ul,
+.cc-md ol {
+  margin: 0.35em 0;
+  padding-left: 1.3em;
+}
+
+.cc-md ul {
+  list-style: disc;
+}
+
+.cc-md ol {
+  list-style: decimal;
+}
+
+.cc-md pre {
+  overflow-x: auto;
+  max-width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-secondary);
+}
+
+.cc-group-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-group-proposal > div {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.cc-group-proposal > div span {
+  min-width: 72px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.cc-group-proposal p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.cc-work-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-work-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.cc-work-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.cc-empty-copy {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.cc-highlight {
+  margin: 0;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.cc-archive {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cc-archive-object {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-tree-kind {
+  font-size: 0.75rem;
+  color: var(--muted);
+  padding: 0 6px;
+  border: 1px solid var(--separator);
+  border-radius: 4px;
+}
+
+.cc-tree-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cc-tree-body {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.7;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.cc-impact {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 0.875rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.cc-update-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cc-update-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cc-update-field-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cc-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.cc-pair-col {
+  min-width: 0;
+}
+
+.cc-pair-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.cc-pair-box {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--separator);
+  font-size: 0.875rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cc-pair-box--old {
+  background: var(--surface-secondary);
+  color: var(--muted);
+}
+
+.cc-pair-box--new {
+  background: var(--surface);
+  color: var(--foreground);
+}
+
+@media (max-width: 700px) {
+  .cc-thread {
+    padding: 20px 16px 32px;
+  }
+
+  .cc-card-meta-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .cc-card-path {
+    justify-content: flex-start;
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .cc-card-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 640px) {
+  .cc-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cc-card-feedback-form {
+    flex-wrap: wrap;
+  }
+
+  .cc-card-feedback-field {
+    flex-basis: 100%;
+  }
+}

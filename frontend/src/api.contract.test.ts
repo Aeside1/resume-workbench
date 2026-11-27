@@ -1,25 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import contract from './contracts/openapi-plan-paths.json'
+import planContract from './contracts/openapi-plan-paths.json'
+import conversationContract from './contracts/openapi-conversation-paths.json'
 import { api } from './api'
 
 /**
- * 前后端契约测试（切片 04b）。
+ * 前后端契约测试（切片 04b + 2.0 对话与确认卡片 T4）。
  *
- * 快照由后端 `backend/tests/test_openapi_contract.py` 生成并提交（放在 src 内，因为
- * web 镜像的构建上下文只有 frontend/），这里断言 `api.ts` 里的每个方案/亮点调用在后端都真实存在，
- * 且后端的每个方案/亮点路由都被前端覆盖（或在 BACKEND_ONLY 里写明原因）。
- * 这样任何一侧单独改路径或字段都会红，而不是静默 404。
+ * 快照由后端生成并提交在 `src/contracts/` 下，这里断言 `api.ts` 里的每个调用
+ * 在后端都真实存在，且后端每个路由都被前端覆盖（或在 BACKEND_ONLY 里写明原因）。
  */
-const snapshot: Record<string, { request_fields?: string[] }> = contract
+const planSnapshot: Record<string, { request_fields?: string[] }> = planContract
+const conversationSnapshot: Record<string, { request_fields?: string[] }> = conversationContract
 
 type Route = { apiMethod: keyof typeof api; method: string; path: string }
 
 const normalize = (path: string) => path.replace(/\$\{[^}]+\}/g, '{}').replace(/\{[^}]+\}/g, '{}')
 
-/** 快照键里的参数名（plan_id / block_id …）与前端变量名不同，比较前统一归一化成 {} */
-const SNAPSHOT_ROUTES: string[] = Object.keys(snapshot).map(normalize)
+const PLAN_SNAPSHOT_ROUTES: string[] = Object.keys(planSnapshot).map(normalize)
+const CONVERSATION_SNAPSHOT_ROUTES: string[] = Object.keys(conversationSnapshot).map(normalize)
 
-const FRONTEND_ROUTES: Route[] = [
+const PLAN_FRONTEND_ROUTES: Route[] = [
   { apiMethod: 'resumePlans', method: 'GET', path: '/api/resume-plans' },
   { apiMethod: 'createResumePlan', method: 'POST', path: '/api/resume-plans' },
   { apiMethod: 'resumePlan', method: 'GET', path: '/api/resume-plans/${planId}' },
@@ -49,8 +49,19 @@ const FRONTEND_ROUTES: Route[] = [
   { apiMethod: 'deleteResumeHighlight', method: 'DELETE', path: '/api/resume-descriptions/${id}' }
 ]
 
+const CONVERSATION_FRONTEND_ROUTES: Route[] = [
+  { apiMethod: 'conversations', method: 'GET', path: '/api/conversations' },
+  { apiMethod: 'createConversation', method: 'POST', path: '/api/conversations' },
+  { apiMethod: 'conversation', method: 'GET', path: '/api/conversations/${conversationId}' },
+  { apiMethod: 'renameConversation', method: 'PATCH', path: '/api/conversations/${conversationId}' },
+  { apiMethod: 'deleteConversation', method: 'DELETE', path: '/api/conversations/${conversationId}' },
+  { apiMethod: 'sendConversationMessage', method: 'POST', path: '/api/conversations/${conversationId}/messages' },
+  { apiMethod: 'streamConversationEvents', method: 'GET', path: '/api/conversations/${conversationId}/events' },
+  { apiMethod: 'submitTurnDecisions', method: 'POST', path: '/api/conversations/${conversationId}/turns/${turnId}/decisions' }
+]
+
 /** 后端已有、但本轮不由前端调用的路由（写明原因，避免路径漂移被静默忽略） */
-const BACKEND_ONLY = [
+const PLAN_BACKEND_ONLY = [
   // 抽屉只需要列表接口，暂不需要单条读取
   'GET /api/resume-descriptions/{}',
   // 亮点自身的拖动排序没有界面入口（04a 已有的后端能力）
@@ -59,21 +70,42 @@ const BACKEND_ONLY = [
 
 describe('方案与简历亮点的前后端契约', () => {
   it('前端每个调用都能在后端契约里找到对应路由', () => {
-    const missing = FRONTEND_ROUTES.filter((route) => !SNAPSHOT_ROUTES.includes(`${route.method} ${normalize(route.path)}`)).map(
-      (route) => `${route.method} ${route.path}`
-    )
+    const missing = PLAN_FRONTEND_ROUTES.filter(
+      (route) => !PLAN_SNAPSHOT_ROUTES.includes(`${route.method} ${normalize(route.path)}`)
+    ).map((route) => `${route.method} ${route.path}`)
     expect(missing).toEqual([])
   })
 
   it('api.ts 导出的方法名与契约表一一对应', () => {
-    for (const route of FRONTEND_ROUTES) {
+    for (const route of PLAN_FRONTEND_ROUTES) {
       expect(typeof api[route.apiMethod], `${route.apiMethod} 应该是 api 上的方法`).toBe('function')
     }
   })
 
   it('后端每个方案/亮点路由都被前端接入或已登记为后端专用', () => {
-    const wired = new Set(FRONTEND_ROUTES.map((route) => `${route.method} ${normalize(route.path)}`))
-    const unwired = SNAPSHOT_ROUTES.filter((key) => !wired.has(key))
-    expect(unwired.sort()).toEqual([...BACKEND_ONLY].sort())
+    const wired = new Set(PLAN_FRONTEND_ROUTES.map((route) => `${route.method} ${normalize(route.path)}`))
+    const unwired = PLAN_SNAPSHOT_ROUTES.filter((key) => !wired.has(key))
+    expect(unwired.sort()).toEqual([...PLAN_BACKEND_ONLY].sort())
+  })
+})
+
+describe('对话与确认卡片的前后端契约', () => {
+  it('前端每个对话调用都能在后端契约快照中找到对应路由', () => {
+    const missing = CONVERSATION_FRONTEND_ROUTES.filter(
+      (route) => !CONVERSATION_SNAPSHOT_ROUTES.includes(`${route.method} ${normalize(route.path)}`)
+    ).map((route) => `${route.method} ${route.path}`)
+    expect(missing).toEqual([])
+  })
+
+  it('api.ts 导出的对话方法名与契约表一一对应', () => {
+    for (const route of CONVERSATION_FRONTEND_ROUTES) {
+      expect(typeof api[route.apiMethod], `${route.apiMethod} 应该是 api 上的方法`).toBe('function')
+    }
+  })
+
+  it('后端每个对话路由都被前端接入', () => {
+    const wired = new Set(CONVERSATION_FRONTEND_ROUTES.map((route) => `${route.method} ${normalize(route.path)}`))
+    const unwired = CONVERSATION_SNAPSHOT_ROUTES.filter((key) => !wired.has(key))
+    expect(unwired).toEqual([])
   })
 })

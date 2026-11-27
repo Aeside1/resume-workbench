@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Conversation Workspace (2.0 对话页外壳骨架与游客登录引导)
+   Conversation Workspace (2.0 对话页外壳骨架、空白首屏、消息流与游客登录引导)
    只保留布局骨架与 HeroUI 语义变量，全面适配浅/深色主题与 640px 窄屏让位。
    ========================================================================== */
 
@@ -91,6 +91,37 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+  gap: 2px;
+}
+
+.conversation-history-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.conversation-history-item:hover {
+  background: var(--surface-secondary);
+}
+
+.conversation-history-item.is-active {
+  background: var(--default);
+  font-weight: 600;
+}
+
+.conversation-history-item-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .conversation-history-empty {
@@ -163,6 +194,30 @@
   background: var(--surface);
 }
 
+.conversation-banner-error {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger-soft-foreground);
+  font-size: 0.875rem;
+}
+
+.conversation-banner-error-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.conversation-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .conversation-stage {
   flex: 1;
   min-height: 0;
@@ -173,14 +228,14 @@
   padding: 28px 24px;
 }
 
-.conversation-placeholder-hero {
+.conversation-blank-hero {
   width: 100%;
-  max-width: 560px;
+  max-width: 660px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .conversation-placeholder-icon {
@@ -203,26 +258,30 @@
 
 .conversation-placeholder-copy {
   margin: 0;
+  max-width: 540px;
   font-size: 0.9375rem;
   line-height: 1.65;
   color: var(--muted);
 }
 
-.conversation-starter-list {
+.conversation-blank-composer {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+}
+
+.conversation-starter-grid {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-top: 4px;
 }
 
-.conversation-starter-chip {
-  padding: 6px 12px;
+.conversation-starter-btn {
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 0.8125rem;
 }
 
 .conversation-composer-shell {
@@ -248,7 +307,7 @@
 
 @media (max-width: 640px) {
   .conversation-stage {
-    padding: 20px 16px;
+    padding: 20px 14px;
   }
 
   .conversation-composer-shell {

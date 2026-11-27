@@ -9,6 +9,9 @@ const readOnly = (..._args: never[]): Promise<never> =>
 const planLocked = (..._args: never[]): Promise<never> =>
   Promise.reject(new ApiError('简历方案需要登录后使用', 401))
 
+const conversationLocked = (..._args: never[]): Promise<never> =>
+  Promise.reject(new ApiError('登录后使用 Agent 对话', 401))
+
 /** 游客态只读数据源：读示例内容，写一律拒绝（ADR 008）。 */
 export function createGuestBackend(): Backend {
   return {
@@ -64,6 +67,15 @@ export function createGuestBackend(): Backend {
     planDocument: planLocked,
     planArchives: planLocked,
     restorePlanArchive: planLocked,
-    forkResumePlan: planLocked
+    forkResumePlan: planLocked,
+
+    conversations: conversationLocked,
+    createConversation: conversationLocked,
+    conversation: conversationLocked,
+    renameConversation: conversationLocked,
+    deleteConversation: conversationLocked,
+    sendConversationMessage: conversationLocked,
+    streamConversationEvents: conversationLocked,
+    submitTurnDecisions: conversationLocked
   }
 }

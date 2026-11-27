@@ -51,7 +51,15 @@ export const apiMock = {
   planDocument: vi.fn(),
   planArchives: vi.fn(),
   restorePlanArchive: vi.fn(),
-  forkResumePlan: vi.fn()
+  forkResumePlan: vi.fn(),
+  conversations: vi.fn(),
+  createConversation: vi.fn(),
+  conversation: vi.fn(),
+  renameConversation: vi.fn(),
+  deleteConversation: vi.fn(),
+  sendConversationMessage: vi.fn(),
+  streamConversationEvents: vi.fn(),
+  submitTurnDecisions: vi.fn()
 }
 
 export const isReferenceBlockedMock = (error: { status?: number } | undefined) => Boolean(error?.status === 409)

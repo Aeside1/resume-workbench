@@ -1,0 +1,278 @@
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ConfirmationCardPayload } from '../../api'
+import { ConfirmCardDeck } from './ConfirmCardDeck'
+
+afterEach(cleanup)
+
+function makeCard(overrides: Partial<ConfirmationCardPayload> = {}): ConfirmationCardPayload {
+  return {
+    card_id: 'card_1',
+    turn_id: 'turn_1',
+    operation: 'create',
+    target_level: 'resume_highlight',
+    target_id: null,
+    parent_id: 10,
+    path_names: ['星河科技 · 后端开发实习', '支付对账自动化', '技术深度版'],
+    target_version: null,
+    before_snapshot: null,
+    proposed_payload: {
+      label: '技术深度版',
+      content: '设计并实现支付对账规则引擎，支撑每日自动对账。'
+    },
+    reference_plan_names: [],
+    has_next_layer: false,
+    status: 'pending',
+    decision: null,
+    feedback: null,
+    error_detail: null,
+    applied_entity_id: null,
+    ...overrides
+  }
+}
+
+describe('ConfirmCardDeck 只读确认卡片组件', () => {
+  it('头部单行展示操作标签与纯名称路径，无重复类型名、无底部辅助小字、正文完全只读', () => {
+    const card = makeCard()
+    render(
+      <ConfirmCardDeck
+        turnId="turn_1"
+        cards={[card]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    const region = screen.getByRole('region', {
+      name: '新建：星河科技 · 后端开发实习 / 支付对账自动化 / 技术深度版'
+    })
+    expect(within(region).getByText('新建')).toBeInTheDocument()
+    const pathNav = within(region).getByRole('navigation', { name: '卡片所属对象' })
+    expect(within(pathNav).getByText('星河科技 · 后端开发实习')).toBeInTheDocument()
+    expect(within(pathNav).getByText('支付对账自动化')).toBeInTheDocument()
+    expect(within(pathNav).getByText('技术深度版')).toBeInTheDocument()
+    // 不出现重复类型名与路径链接
+    expect(within(pathNav).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(pathNav).queryByText('简历亮点')).not.toBeInTheDocument()
+
+    // 正文只读：无任何输入框与编辑按钮
+    expect(within(region).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(within(region).getByText('设计并实现支付对账规则引擎，支撑每日自动对账。')).toBeInTheDocument()
+
+    // 控制栏极简：单卡不出现翻页器、无统计小字、无「全部确认」
+    expect(screen.queryByRole('button', { name: '全部确认' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/未选/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '提交本轮决定' })).toBeDisabled()
+  })
+
+  it('正确渲染新建经历分组、新建具体工作内容（含长文折叠）、归档、被引用删除与修改保底视图', () => {
+    const longRecord = '第一段工作内容详细记录。'.repeat(40)
+    const cards: ConfirmationCardPayload[] = [
+      makeCard({
+        card_id: 'c_group',
+        operation: 'create',
+        target_level: 'experience_group',
+        path_names: ['星河科技 · 后端开发实习'],
+        proposed_payload: {
+          name: '星河科技 · 后端开发实习',
+          type: 'internship',
+          organization: '星河科技',
+          start_date: '2025-07-01',
+          end_date: '2025-12-01',
+          description: '参与交易平台后端开发。'
+        }
+      }),
+      makeCard({
+        card_id: 'c_work',
+        operation: 'create',
+        target_level: 'work_content',
+        path_names: ['星河科技', '支付对账自动化'],
+        proposed_payload: {
+          title: '支付对账自动化',
+          detailed_record: longRecord
+        }
+      }),
+      makeCard({
+        card_id: 'c_archive',
+        operation: 'archive',
+        target_level: 'work_content',
+        target_id: 22,
+        path_names: ['星河科技', '内部运维脚本'],
+        before_snapshot: { title: '内部运维脚本', detailed_record: '维护日常脚本' },
+        reference_plan_names: ['后端开发 · 2026 秋招']
+      }),
+      makeCard({
+        card_id: 'c_delete',
+        operation: 'delete',
+        target_level: 'resume_highlight',
+        target_id: 33,
+        path_names: ['星河科技', '订单优化', '技术深度版'],
+        before_snapshot: { label: '技术深度版', content: '引入二级缓存降低延迟。' },
+        reference_plan_names: ['后端开发 · 2026 秋招']
+      }),
+      makeCard({
+        card_id: 'c_update',
+        operation: 'update',
+        target_level: 'resume_highlight',
+        target_id: 44,
+        path_names: ['星河科技', '订单优化', '结果导向版'],
+        before_snapshot: { content: '旧版本正文' },
+        proposed_payload: { content: '新版本正文' }
+      })
+    ]
+
+    render(
+      <ConfirmCardDeck
+        turnId="turn_types"
+        cards={cards}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    // 1. 经历分组
+    expect(screen.getByText('实习')).toBeInTheDocument()
+    expect(screen.getByText('星河科技')).toBeInTheDocument()
+    expect(screen.getByText('2025-07-01 – 2025-12-01')).toBeInTheDocument()
+    expect(screen.getByText('参与交易平台后端开发。')).toBeInTheDocument()
+
+    // 2. 具体工作内容（长正文可展开/收起）
+    fireEvent.click(screen.getByRole('button', { name: '下一张卡片' }))
+    expect(screen.getByRole('heading', { name: '支付对账自动化' })).toBeInTheDocument()
+    const expandBtn = screen.getByRole('button', { name: '展开完整正文' })
+    fireEvent.click(expandBtn)
+    expect(screen.getByRole('button', { name: '收起正文' })).toBeInTheDocument()
+
+    // 3. 归档
+    fireEvent.click(screen.getByRole('button', { name: '下一张卡片' }))
+    expect(screen.getByText('归档')).toBeInTheDocument()
+    expect(screen.getByText('后端开发 · 2026 秋招')).toBeInTheDocument()
+
+    // 4. 被引用删除：确认按钮变为「暂不可删除」并禁用
+    fireEvent.click(screen.getByRole('button', { name: '下一张卡片' }))
+    expect(screen.getByText('删除')).toBeInTheDocument()
+    expect(screen.getByText('引入二级缓存降低延迟。')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '暂不可删除' })).toBeDisabled()
+
+    // 5. 修改保底视图
+    fireEvent.click(screen.getByRole('button', { name: '下一张卡片' }))
+    expect(screen.getByText('修改')).toBeInTheDocument()
+    expect(screen.getByText('旧版本正文')).toBeInTheDocument()
+    expect(screen.getByText('新版本正文')).toBeInTheDocument()
+  })
+
+  it('单卡反复改选、跨卡反馈草稿严格隔离，选定后自动跳下一张未决定卡片', () => {
+    const onSubmit = vi.fn()
+    const cards = [
+      makeCard({ card_id: 'c1', path_names: ['经历A', '工作1', '版本一'] }),
+      makeCard({ card_id: 'c2', path_names: ['经历A', '工作1', '版本二'] })
+    ]
+
+    render(
+      <ConfirmCardDeck
+        turnId="turn_multi"
+        cards={cards}
+        settled={false}
+        onSubmitDecisions={onSubmit}
+      />
+    )
+
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+
+    // 在卡 1 点「反馈」并保存意见 -> 自动跳转到卡 2
+    fireEvent.click(screen.getByRole('button', { name: '反馈' }))
+    const input1 = screen.getByLabelText('对这张卡片的反馈')
+    fireEvent.change(input1, { target: { value: '请补充并发 QPS 数据' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存反馈' }))
+
+    expect(screen.getByText('2 / 2')).toBeInTheDocument()
+
+    // 卡 2 点「反馈」，意见框应为空（不与卡 1 串台）
+    fireEvent.click(screen.getByRole('button', { name: '反馈' }))
+    const input2 = screen.getByLabelText('对这张卡片的反馈')
+    expect(input2).toHaveValue('')
+    fireEvent.change(input2, { target: { value: '精简至 35 字以内' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存反馈' }))
+
+    // 翻回卡 1，验证卡 1 意见保留且可改选为「确认」
+    fireEvent.click(screen.getByRole('button', { name: '上一张卡片' }))
+    expect(screen.getByText('请补充并发 QPS 数据')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '确认' }))
+
+    // 跳到未决定的情况没有了（因为卡 2 已选），全部选定可提交
+    const submitBtn = screen.getByRole('button', { name: '提交本轮决定' })
+    expect(submitBtn).toBeEnabled()
+    fireEvent.click(submitBtn)
+
+    expect(onSubmit).toHaveBeenCalledWith([
+      { card_id: 'c1', decision: 'confirm' },
+      { card_id: 'c2', decision: 'feedback', feedback: '精简至 35 字以内' }
+    ])
+  })
+
+  it('已失效（stale）卡片禁用确认并展示失效提示，提交后摘要行支持展开回看', () => {
+    const staleCard = makeCard({
+      card_id: 'c_stale',
+      status: 'stale',
+      error_detail: '目标工作内容已在页面被修改'
+    })
+
+    const { rerender } = render(
+      <ConfirmCardDeck
+        turnId="turn_stale"
+        cards={[staleCard]}
+        settled={false}
+        submitError="部分卡片提交受阻"
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    expect(screen.getByRole('button', { name: '确认' })).toBeDisabled()
+    expect(screen.getByText('卡片已失效')).toBeInTheDocument()
+    expect(screen.getByText('目标工作内容已在页面被修改')).toBeInTheDocument()
+    expect(screen.getByText('部分卡片提交受阻')).toBeInTheDocument()
+
+    // 结算收起状态
+    const settledCards: ConfirmationCardPayload[] = [
+      makeCard({ card_id: 's1', status: 'applied', decision: 'confirm', applied_entity_id: 101 }),
+      makeCard({
+        card_id: 's2',
+        status: 'feedback',
+        decision: 'feedback',
+        path_names: ['星河科技', '支付对账', '结果导向版'],
+        feedback: '增加降本百分比',
+        proposed_payload: { label: '结果导向版', content: '上线后节省财务对账人力。' }
+      }),
+      makeCard({
+        card_id: 's3',
+        status: 'rejected',
+        decision: 'reject',
+        path_names: ['星河科技', '支付对账', '精简版']
+      })
+    ]
+
+    rerender(
+      <ConfirmCardDeck
+        turnId="turn_stale"
+        cards={settledCards}
+        settled
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    const committedList = screen.getByLabelText('本轮已执行结果')
+    expect(within(committedList).getByText(/已写入 · 支付对账自动化 · 技术深度版/)).toBeInTheDocument()
+    expect(within(committedList).getByText(/已反馈修改意见 · 支付对账 · 结果导向版/)).toBeInTheDocument()
+    expect(within(committedList).getByText(/已拒绝 · 支付对账 · 精简版/)).toBeInTheDocument()
+
+    // 点击摘要行展开回看正文与意见
+    const feedbackRow = within(committedList).getByRole('button', { name: /已反馈修改意见/ })
+    fireEvent.click(feedbackRow)
+    expect(within(committedList).getByText('上线后节省财务对账人力。')).toBeInTheDocument()
+    expect(within(committedList).getByText('增加降本百分比')).toBeInTheDocument()
+
+    fireEvent.click(feedbackRow)
+    expect(within(committedList).queryByText('上线后节省财务对账人力。')).not.toBeInTheDocument()
+  })
+})

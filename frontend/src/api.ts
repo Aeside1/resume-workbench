@@ -1,8 +1,8 @@
-import { ApiError, isReferenceBlocked } from './apiErrors'
+import { ApiError, isReferenceBlocked, type DecisionConflict } from './apiErrors'
 import { createGuestBackend } from './guest/backend'
 import { isGuestToken, type SessionUser } from './session'
 
-export { ApiError, isReferenceBlocked }
+export { ApiError, isReferenceBlocked, type DecisionConflict }
 
 export type AuthResponse = { token: string; user: SessionUser }
 export type ExperienceGroup = { id: number; user_id?: number; name: string; type: 'internship' | 'project'; organization: string | null; start_date: string | null; end_date: string | null; description: string | null; archived: boolean; created_at: string; updated_at: string }
@@ -43,7 +43,147 @@ export type ResumeHighlightPatch = Partial<Pick<ResumeHighlight, 'label' | 'cont
 export type ResumePlanPayload = { name: string; purpose?: string | null }
 export type ResumePlanPatch = Partial<Pick<ResumePlan, 'name' | 'purpose'>>
 
+/* ---------------- 2.0 对话与只读确认卡片契约 ---------------- */
+
+export type ProposalOperation = 'create' | 'update' | 'archive' | 'delete'
+export type ProposalTargetLevel = 'experience_group' | 'work_content' | 'resume_highlight'
+export type ProposalStatus = 'pending' | 'applied' | 'feedback' | 'rejected' | 'stale'
+export type DecisionChoice = 'confirm' | 'feedback' | 'reject'
+export type ConversationStatus = 'idle' | 'running' | 'awaiting_decision' | 'error'
+export type ConversationEventType =
+  | 'user_message'
+  | 'text_delta'
+  | 'step'
+  | 'proposal'
+  | 'turn_decisions'
+  | 'turn_end'
+  | 'error'
+
+export type ModelConfigInput = {
+  provider?: string | null
+  model?: string | null
+  api_key?: string | null
+  base_url?: string | null
+}
+
+export type ContextRefItem = {
+  level: 'experience_group' | 'work_content'
+  id: number
+  name?: string | null
+}
+
+export type ConfirmationCardPayload = {
+  card_id: string
+  turn_id: string
+  operation: ProposalOperation
+  target_level: ProposalTargetLevel
+  target_id: number | null
+  parent_id: number | null
+  path_names: string[]
+  target_version: string | null
+  before_snapshot: Record<string, unknown> | null
+  proposed_payload: Record<string, unknown>
+  reference_plan_names: string[]
+  has_next_layer: boolean
+  status: ProposalStatus
+  decision: DecisionChoice | null
+  feedback: string | null
+  error_detail: string | null
+  applied_entity_id: number | null
+}
+
+export type ConversationEventView = {
+  id: number
+  seq: number
+  turn_id: string | null
+  event_type: ConversationEventType
+  payload: Record<string, unknown>
+  created_at: string
+}
+
+export type ConversationTurnCardsView = {
+  turn_id: string
+  settled: boolean
+  cards: ConfirmationCardPayload[]
+}
+
+export type ConversationSummaryView = {
+  id: number
+  title: string
+  title_locked: boolean
+  status: ConversationStatus
+  active_turn_id: string | null
+  has_pending_cards: boolean
+  total_requests: number
+  total_tool_calls: number
+  total_input_tokens: number
+  total_output_tokens: number
+  created_at: string
+  updated_at: string
+}
+
+export type ConversationDetailView = ConversationSummaryView & {
+  events: ConversationEventView[]
+  turns: ConversationTurnCardsView[]
+}
+
+export type SendMessagePayload = {
+  content: string
+  context_refs?: ContextRefItem[]
+  model_config?: ModelConfigInput | null
+}
+
+export type SendMessageResponse = {
+  conversation_id: number
+  turn_id: string
+  user_message_seq: number
+  status: ConversationStatus
+}
+
+export type CardDecisionItem = {
+  card_id: string
+  decision: DecisionChoice
+  feedback?: string | null
+}
+
+export type TurnDecisionsPayload = {
+  decisions: CardDecisionItem[]
+  model_config?: ModelConfigInput | null
+}
+
+export type TurnDecisionsResponse = {
+  conversation_id: number
+  turn_id: string
+  status: ConversationStatus
+  cards: ConfirmationCardPayload[]
+  auto_continued: boolean
+  next_turn_id: string | null
+}
+
+export type ConversationStreamFrame = {
+  seq: number
+  event_type: ConversationEventType
+  data: Record<string, unknown>
+}
+
+export type StreamConversationOptions = {
+  afterSeq?: number
+  signal?: AbortSignal
+  onEvent: (frame: ConversationStreamFrame) => void
+}
+
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+
+function formatErrorMessage(detail: unknown): string {
+  if (typeof detail === 'string') return detail
+  if (detail && typeof detail === 'object' && typeof (detail as { message?: unknown }).message === 'string') {
+    return (detail as { message: string }).message
+  }
+  if (Array.isArray(detail) && detail[0] && typeof detail[0].msg === 'string') {
+    return detail[0].msg
+  }
+  return '请求失败，请稍后重试'
+}
 
 async function request<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
   const headers = new Headers(init.headers)
@@ -52,9 +192,102 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string):
   const response = await fetch(`${API_URL}${path}`, { ...init, headers })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
-    throw new ApiError(body.detail ?? '请求失败，请稍后重试', response.status)
+    throw new ApiError(formatErrorMessage(body.detail), response.status, body.detail)
   }
   return response.status === 204 ? (undefined as T) : response.json()
+}
+
+function parseSseChunk(rawBlock: string): ConversationStreamFrame | null {
+  const lines = rawBlock.split('\n')
+  let id: number | null = null
+  let eventType = 'message'
+  const dataLines: string[] = []
+
+  for (const line of lines) {
+    if (!line || line.startsWith(':')) continue
+    const sepIndex = line.indexOf(':')
+    const field = sepIndex >= 0 ? line.slice(0, sepIndex) : line
+    const rawValue = sepIndex >= 0 ? line.slice(sepIndex + 1) : ''
+    const value = rawValue.startsWith(' ') ? rawValue.slice(1) : rawValue
+
+    if (field === 'id') {
+      const parsed = Number(value.trim())
+      if (!Number.isNaN(parsed)) id = parsed
+    } else if (field === 'event') {
+      eventType = value.trim()
+    } else if (field === 'data') {
+      dataLines.push(value)
+    }
+  }
+
+  if (dataLines.length === 0) return null
+  try {
+    const parsedData = JSON.parse(dataLines.join('\n')) as Record<string, unknown>
+    const seq = typeof parsedData.seq === 'number' ? parsedData.seq : id ?? 0
+    return {
+      seq,
+      event_type: eventType as ConversationEventType,
+      data: parsedData
+    }
+  } catch {
+    return null
+  }
+}
+
+async function consumeConversationStream(
+  token: string,
+  conversationId: number,
+  options: StreamConversationOptions
+): Promise<void> {
+  const afterSeq = options.afterSeq ?? 0
+  const headers = new Headers({
+    Accept: 'text/event-stream',
+    Authorization: `Bearer ${token}`
+  })
+  if (afterSeq > 0) {
+    headers.set('Last-Event-ID', String(afterSeq))
+  }
+  const query = afterSeq > 0 ? `?after_seq=${afterSeq}` : ''
+  const response = await fetch(`${API_URL}/api/conversations/${conversationId}/events${query}`, {
+    method: 'GET',
+    headers,
+    signal: options.signal
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}))
+    throw new ApiError(formatErrorMessage(body.detail), response.status, body.detail)
+  }
+  if (!response.body) return
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+
+      let boundary = buffer.indexOf('\n\n')
+      while (boundary !== -1) {
+        const block = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
+        const frame = parseSseChunk(block)
+        if (frame) options.onEvent(frame)
+        boundary = buffer.indexOf('\n\n')
+      }
+    }
+
+    buffer += decoder.decode().replace(/\r\n/g, '\n')
+    const tail = buffer.trim()
+    if (tail) {
+      const frame = parseSseChunk(tail)
+      if (frame) options.onEvent(frame)
+    }
+  } finally {
+    reader.releaseLock()
+  }
 }
 
 /** 数据源：已登录走服务端，游客态走只读示例内容 */
@@ -100,6 +333,14 @@ export type Backend = {
   planArchives(planId: number): Promise<PlanArchive[]>
   restorePlanArchive(planId: number, archiveId: number): Promise<ResumePlanDetail>
   forkResumePlan(id: number): Promise<ResumePlanDetail>
+  conversations(query?: string): Promise<ConversationSummaryView[]>
+  createConversation(title?: string): Promise<ConversationDetailView>
+  conversation(id: number): Promise<ConversationDetailView>
+  renameConversation(id: number, title: string): Promise<ConversationSummaryView>
+  deleteConversation(id: number): Promise<void>
+  sendConversationMessage(id: number, payload: SendMessagePayload): Promise<SendMessageResponse>
+  streamConversationEvents(id: number, options: StreamConversationOptions): Promise<void>
+  submitTurnDecisions(id: number, turnId: string, payload: TurnDecisionsPayload): Promise<TurnDecisionsResponse>
 }
 
 function httpBackend(token: string): Backend {
@@ -144,7 +385,26 @@ function httpBackend(token: string): Backend {
     planDocument: (planId) => request<PlanDocument>(`/api/resume-plans/${planId}/document`, {}, token),
     planArchives: (planId) => request<PlanArchive[]>(`/api/resume-plans/${planId}/archives`, {}, token),
     restorePlanArchive: (planId, archiveId) => request<ResumePlanDetail>(`/api/resume-plans/${planId}/archives/${archiveId}/restore`, { method: 'POST' }, token),
-    forkResumePlan: (id) => request<ResumePlanDetail>(`/api/resume-plans/${id}/fork`, { method: 'POST' }, token)
+    forkResumePlan: (id) => request<ResumePlanDetail>(`/api/resume-plans/${id}/fork`, { method: 'POST' }, token),
+    conversations: (query) => {
+      const qs = query?.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
+      return request<ConversationSummaryView[]>(`/api/conversations${qs}`, {}, token)
+    },
+    createConversation: (title) =>
+      request<ConversationDetailView>('/api/conversations', { method: 'POST', body: JSON.stringify(title ? { title } : {}) }, token),
+    conversation: (id) => request<ConversationDetailView>(`/api/conversations/${id}`, {}, token),
+    renameConversation: (id, title) =>
+      request<ConversationSummaryView>(`/api/conversations/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }, token),
+    deleteConversation: (id) => request<void>(`/api/conversations/${id}`, { method: 'DELETE' }, token),
+    sendConversationMessage: (id, payload) =>
+      request<SendMessageResponse>(`/api/conversations/${id}/messages`, { method: 'POST', body: JSON.stringify(payload) }, token),
+    streamConversationEvents: (id, options) => consumeConversationStream(token, id, options),
+    submitTurnDecisions: (id, turnId, payload) =>
+      request<TurnDecisionsResponse>(
+        `/api/conversations/${id}/turns/${encodeURIComponent(turnId)}/decisions`,
+        { method: 'POST', body: JSON.stringify(payload) },
+        token
+      )
   }
 }
 
@@ -203,5 +463,13 @@ export const api = {
   planArchives: (token: string, planId: number) => backendFor(token).planArchives(planId),
   restorePlanArchive: (token: string, planId: number, archiveId: number) => backendFor(token).restorePlanArchive(planId, archiveId),
   /** Fork（界面称「复制简历方案」）：只复制引用，不复制内容与历史 */
-  forkResumePlan: (token: string, id: number) => backendFor(token).forkResumePlan(id)
+  forkResumePlan: (token: string, id: number) => backendFor(token).forkResumePlan(id),
+  conversations: (token: string, query?: string) => backendFor(token).conversations(query),
+  createConversation: (token: string, title?: string) => backendFor(token).createConversation(title),
+  conversation: (token: string, id: number) => backendFor(token).conversation(id),
+  renameConversation: (token: string, id: number, title: string) => backendFor(token).renameConversation(id, title),
+  deleteConversation: (token: string, id: number) => backendFor(token).deleteConversation(id),
+  sendConversationMessage: (token: string, id: number, payload: SendMessagePayload) => backendFor(token).sendConversationMessage(id, payload),
+  streamConversationEvents: (token: string, id: number, options: StreamConversationOptions) => backendFor(token).streamConversationEvents(id, options),
+  submitTurnDecisions: (token: string, id: number, turnId: string, payload: TurnDecisionsPayload) => backendFor(token).submitTurnDecisions(id, turnId, payload)
 }
