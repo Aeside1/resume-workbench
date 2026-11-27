@@ -1,140 +1,10 @@
 /* ==========================================================================
-   App Sidebar Topology (侧边栏与用户卡片；支持折叠为图标态、窄屏滑出面板)
+   Topbar Compact Drawer (窗口 ≤ 640px 时顶栏一级导航收敛至此滑出抽屉)
 
-   视觉实体已交由 HeroUI Card / Avatar / Button 承载；
-   此处只保留布局骨架与语义变量色值。
-
-   宽度分界（全站统一）：1280 → 收图标条；640 → 变滑出面板（ADR 010）。
+   原左侧全局导航侧栏与折叠机制（04h）已随 2.0 顶栏导航改版退役；
+   对话页左侧对话历史栏样式位于 `styles/features/conversation/conversation-workspace.css`。
    ========================================================================== */
 
-.app-sidebar {
-  width: 240px;
-  flex: 0 0 240px;
-  min-height: 100vh;
-  min-height: 100dvh;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  height: 100dvh;
-  user-select: none;
-  transition: width 0.18s cubic-bezier(0.4, 0, 0.2, 1), flex-basis 0.18s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* 折叠态：只剩图标（文本节点由组件条件渲染，避免隐藏文本影响可访问名）。
-   1280 以下由组件按媒体查询强制进入这个形态，图标条 76px 在平板与
-   笔记本窄窗下都能既留住导航、又把宽度还给内容区。 */
-.app-sidebar--collapsed {
-  width: 76px;
-  flex: 0 0 76px;
-}
-
-.sidebar-header {
-  padding: 16px 14px 12px;
-}
-
-.sidebar-header-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sidebar-user-card {
-  flex: 1;
-  min-width: 0;
-}
-
-.app-sidebar--collapsed .sidebar-header {
-  padding: 14px 10px 10px;
-}
-
-.app-sidebar--collapsed .sidebar-header-row {
-  flex-direction: column;
-  gap: 10px;
-}
-
-.app-sidebar--collapsed .sidebar-user-card {
-  width: 100%;
-}
-
-.app-sidebar--collapsed .sidebar-user-content {
-  justify-content: center;
-  padding: 6px;
-}
-
-.sidebar-user-content {
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-}
-
-.user-card-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
-.user-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--foreground);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.user-email {
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sidebar-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 14px;
-  flex: 1;
-}
-
-/* 导航/底部项的包裹层：仅用于折叠态的原生悬停提示（HeroUI Button 不接受 title） */
-.sidebar-nav-item,
-.sidebar-footer-item {
-  display: flex;
-  width: 100%;
-}
-
-.sidebar-footer {
-  padding: 14px;
-  border-top: 1px solid var(--separator);
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.app-sidebar--collapsed .sidebar-nav {
-  padding: 10px;
-}
-
-.app-sidebar--collapsed .sidebar-footer {
-  padding: 10px;
-  align-items: center;
-}
-
-/* --------------------------------------------------------------------------
-   窄屏滑出面板（窗口 ≤ 640，ADR 010）
-
-   侧栏不再占位，默认整体移出视口左侧；点顶部条菜单按钮后滑入，
-   点导航项 / 关闭按钮 / Esc / 遮罩收起。
-   这一档里文字必须保留（面板就是给窄屏补导航的），所以组件不会进入图标态。
-   -------------------------------------------------------------------------- */
 .app-nav-scrim {
   position: fixed;
   inset: 0;
@@ -142,30 +12,47 @@
   background: var(--backdrop);
 }
 
-@media (max-width: 640px) {
-  .app-sidebar--panel {
-    position: fixed;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 60;
-    width: min(280px, 86vw);
-    flex: 0 0 auto;
-    height: 100dvh;
-    min-height: 100dvh;
-    overflow-y: auto;
-    transform: translateX(-100%);
-    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  }
+.app-nav-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  width: min(280px, 86vw);
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  user-select: none;
+  transform: translateX(-100%);
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
 
-  /* 浮层的立体感用框架的阴影变量；不另外硬编码颜色 */
-  .app-sidebar--panel-open {
-    transform: none;
-    box-shadow: var(--overlay-shadow);
-  }
+.app-nav-drawer--open {
+  transform: none;
+  box-shadow: var(--overlay-shadow);
+}
 
-  /* 面板内边距略微放宽，手指更容易点中 */
-  .app-sidebar--panel .sidebar-nav {
-    padding: 10px 16px;
-  }
+.app-nav-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 56px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.app-nav-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+}
+
+.app-nav-drawer-item {
+  justify-content: flex-start;
+  gap: 10px;
 }

@@ -1,13 +1,22 @@
 import { useCallback, useRef, useState } from 'react'
 import { Button, Card, Kbd } from '@heroui/react'
-import { ArrowRight, FileText, LayoutGrid, Layers, PanelRight, PanelRightClose } from 'lucide-react'
+import {
+  ArrowRight,
+  Briefcase,
+  FileText,
+  LayoutDashboard,
+  MessageSquare,
+  PanelRight,
+  PanelRightClose
+} from 'lucide-react'
 import { motion } from 'framer-motion'
 import type { ExperienceGroup, ResumePlan } from '../api'
 import { isGuestSession, type Session } from '../session'
-import { AppShell, type AppShellMode } from './AppShell'
+import { AppShell, type AppNavItem, type AppShellMode } from './AppShell'
 import { FocusTopbar, type FocusBreadcrumbLevel } from './FocusTopbar'
 import { GuestBanner } from './GuestBanner'
 import { WorkAreaHeader } from './WorkAreaHeader'
+import { ConversationWorkspace } from './conversation/ConversationWorkspace'
 import { ExperienceHubPanel } from './hub/ExperienceHubPanel'
 import { GuestPlanGate } from './plans/GuestPlanGate'
 import { PlanEditor } from './plans/PlanEditor'
@@ -15,24 +24,18 @@ import { PlanHubPanel } from './plans/PlanHubPanel'
 import { FocusCanvasContainer, type ZenTopbarState } from './canvas/FocusCanvasContainer'
 import type { SaveStatus } from './useTransientSaveStatus'
 import { CONTENT_SETTLE_FROM, CONTENT_SETTLE_TO, CONTENT_SETTLE_TRANSITION } from './motion'
-import { ToastProvider } from '../components/ui/Toast'
+import { ToastProvider, toast } from '../components/ui/Toast'
 
 type Props = { session: Session; onLogout?: () => void; onRequestAuth?: () => void }
-type View = 'dashboard' | 'experiences' | 'plans'
-/** 侧栏折叠状态的持久化键（04h） */
-const SIDEBAR_COLLAPSED_KEY = 'resume-sidebar-collapsed'
+type View = 'conversation' | 'dashboard' | 'experiences' | 'plans'
 
 /** 内容区是否展开了某个对象（分组画布 / 简历方案编辑器）；外壳形态由它推导（04g） */
 type WorkbenchStage = 'hub' | 'expanded'
 
 export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
   const isGuest = isGuestSession(session)
-  const [view, setView] = useState<View>('experiences')
+  const [view, setView] = useState<View>('conversation')
   const [stage, setStage] = useState<WorkbenchStage>('hub')
-  // 侧栏折叠：刷新后保持（04h）
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(
-    () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true'
-  )
   const [activeExperience, setActiveExperience] = useState<ExperienceGroup | null>(null)
   const [activePlan, setActivePlan] = useState<ResumePlan | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
@@ -81,7 +84,7 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
     resetZenState()
   }
 
-  // 简历方案编辑器同样进入专注场景（ADR 005 §2.5）：隐藏侧栏、顶栏换面包屑，
+  // 简历方案编辑器同样进入专注场景（ADR 005 §2.5）：内容区页头换面包屑，
   // 让中间那一栏（简历编排主工作面）拿到全部宽度。方案的结构性变更即时落库，
   // 因此不需要「未保存就离开」的确认。
   const handleSelectPlan = (plan: ResumePlan) => {
@@ -96,7 +99,7 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
     resetZenState()
   }
 
-  const handleNavClick = (nextView: View) => {
+  const handleNavClick = useCallback((nextView: View) => {
     if (canvasDirtyRef.current) {
       const confirmed = window.confirm('当前有未保存的工作内容编辑，确定要放弃修改并离开吗？')
       if (!confirmed) return
@@ -106,7 +109,7 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
     setActiveExperience(null)
     setActivePlan(null)
     resetZenState()
-  }
+  }, [resetZenState])
 
   // FocusCanvasContainer 上报专注展开状态与（就地编辑中的）工作项实时标题
   const handleZenChange = useCallback(({ isOpen, title }: ZenTopbarState) => {
@@ -117,7 +120,7 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
   }, [])
 
   // 退出动画开始（容器上报）：页头与写作区一起淡出（04m）。
-  // 直接离开画布的路径（面包屑第 1 级 / 侧栏导航）不触发它——那块交给外壳自己的视图切换动画。
+  // 直接离开画布的路径（面包屑第 1 级 / 顶栏导航）不触发它——那块交给外壳自己的视图切换动画。
   const handleZenCloseStart = useCallback(() => setIsFocusExiting(true), [])
 
   // 面包屑中间级 / 顶栏返回按钮 = 从 Zen 回到画布。
@@ -125,61 +128,45 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
   // 而不是由外壳直接卸载，否则会绕过 flush 保存（ADR 004 §2.4）。
   const handleBackToCanvas = useCallback(() => setZenExitSignal((n) => n + 1), [])
 
-
-  const toggleSidebar = useCallback(() => {
-    setIsSidebarCollapsed((current) => {
-      const next = !current
-      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next))
-      return next
-    })
+  const handleOpenSettings = useCallback(() => {
+    toast.info('个人模型与偏好设置将在后续版本接入')
   }, [])
 
-  const navigationButtons = (collapsed: boolean) => (
-    <>
-      {/* HeroUI Button 不接受 title，折叠态的悬停提示放在包裹层上 */}
-      <div className="sidebar-nav-item" title={collapsed ? '工作台概览' : undefined}>
-        <Button
-          variant={view === 'dashboard' ? 'secondary' : 'ghost'}
-          fullWidth
-          isIconOnly={collapsed}
-          aria-label="工作台概览"
-          onPress={() => handleNavClick('dashboard')}
-        >
-          <LayoutGrid size={18} aria-hidden="true" />
-          {!collapsed && <span>工作台概览</span>}
-        </Button>
-      </div>
-      <div className="sidebar-nav-item" title={collapsed ? '经历内容' : undefined}>
-        <Button
-          variant={view === 'experiences' ? 'secondary' : 'ghost'}
-          fullWidth
-          isIconOnly={collapsed}
-          aria-label="经历内容"
-          onPress={() => handleNavClick('experiences')}
-        >
-          <Layers size={18} aria-hidden="true" />
-          {!collapsed && <span>经历内容</span>}
-        </Button>
-      </div>
-      <div className="sidebar-nav-item" title={collapsed ? '简历方案' : undefined}>
-        <Button
-          variant={view === 'plans' ? 'secondary' : 'ghost'}
-          fullWidth
-          isIconOnly={collapsed}
-          aria-label="简历方案"
-          onPress={() => handleNavClick('plans')}
-        >
-          <FileText size={18} aria-hidden="true" />
-          {!collapsed && <span>简历方案</span>}
-        </Button>
-      </div>
-    </>
-  )
+  const navigationItems: AppNavItem[] = [
+    {
+      id: 'conversation',
+      label: '对话',
+      icon: <MessageSquare size={15} aria-hidden="true" />,
+      active: view === 'conversation',
+      onSelect: () => handleNavClick('conversation')
+    },
+    {
+      id: 'dashboard',
+      label: '工作台概览',
+      icon: <LayoutDashboard size={15} aria-hidden="true" />,
+      active: view === 'dashboard',
+      onSelect: () => handleNavClick('dashboard')
+    },
+    {
+      id: 'experiences',
+      label: '经历内容',
+      icon: <Briefcase size={15} aria-hidden="true" />,
+      active: view === 'experiences',
+      onSelect: () => handleNavClick('experiences')
+    },
+    {
+      id: 'plans',
+      label: '简历方案',
+      icon: <FileText size={15} aria-hidden="true" />,
+      active: view === 'plans',
+      onSelect: () => handleNavClick('plans')
+    }
+  ]
 
-  const isFocusOpen = stage === 'expanded' && zen.isOpen
-  // 画布 / 方案编辑器 / 展开专注都在壳内展开（侧栏常驻），页面里只有两种外壳形态（04k）
+  const isFocusOpen = view === 'experiences' && stage === 'expanded' && zen.isOpen
   const isWorkspaceOpen = stage === 'expanded'
-  const shellMode: AppShellMode = stage === 'hub' ? 'hub' : 'workspace'
+  const shellMode: AppShellMode =
+    view === 'conversation' ? 'conversation' : stage === 'hub' ? 'hub' : 'workspace'
 
   // 专注页头（内容区自带）的面包屑：经历内容 / <分组名> / <工作项标题>；末级不可点且实时更新。
   const focusTrail: FocusBreadcrumbLevel[] = activeExperience
@@ -216,13 +203,12 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
         session={session}
         onLogout={onLogout}
         onRequestAuth={onRequestAuth}
-        navigationButtons={navigationButtons}
-        isSidebarCollapsed={isSidebarCollapsed}
-        onToggleSidebar={toggleSidebar}
+        onOpenSettings={handleOpenSettings}
+        navigationItems={navigationItems}
         mode={shellMode}
         isFocusOpen={isFocusOpen}
       >
-        {isGuest && <GuestBanner onRequestAuth={onRequestAuth} />}
+        {isGuest && view !== 'conversation' && <GuestBanner onRequestAuth={onRequestAuth} />}
         <motion.div
           key={
             view === 'experiences'
@@ -238,6 +224,14 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
           transition={CONTENT_SETTLE_TRANSITION}
           className="workbench-view-container"
         >
+          {view === 'conversation' && (
+            <ConversationWorkspace
+              session={session}
+              onRequestAuth={onRequestAuth}
+              onExploreSamples={isGuest ? () => handleNavClick('experiences') : undefined}
+            />
+          )}
+
           {view === 'experiences' && (
             isWorkspaceOpen && activeExperience ? (
               <>

@@ -1,34 +1,25 @@
 /* ==========================================================================
-   AppShell Layout (Hub / Workspace / Focus)
+   AppShell Layout (Conversation / Hub / Workspace / Focus)
 
-   04g 口径：分组画布与简历方案编辑器在壳内展开（侧栏常驻）。
-   04k 口径：展开专注也不再整屏接管，同样在内容区展开（侧栏可手工折叠）；
-   页面里只有 hub 与 workspace 两种形态，focus 是内容区的一种高度模式。
+   2.0 口径（ADR 011）：
+   - 全局导航整体上移至常驻顶栏 `.app-topbar`；旧左侧全局导航侧栏与折叠已退役；
+   - `conversation`：顶栏以下剩余高度交给对话工作台（左侧历史栏仅在对话页出现）；
+   - `hub` / `workspace`：左侧无历史栏，内容区使用全宽；
+   - `focus`：在内容区展开专注写作区（顶栏 + FocusTopbar 之下占满剩余高度、内部滚动）。
 
    自适应与弹性布局（issue 19 / ADR 010）：
-   - 宽度分界全站只有 640 / 1024 / 1280 三条：
-     * 1280：窗口不足则侧栏收成图标条（媒体查询，见 sidebar.css）；
-     * 640：窗口不足则侧栏改滑出面板；内容区不足则单列、字号降一档、触控尺寸放大；
-     * 1024：内容区的侧栏（画布大纲 / 方案历史版本）让位，触控尺寸放大。
-   - 「内容区还剩多少」用**容器查询**量，不靠窗口宽度猜。容器声明在各功能块
-     根节点上（同一个容器名 `content`），具体位置与为什么不能放在 `.app-main` 上
-     见下方注释。侧栏是内容区的兄弟节点，只能按窗口宽度判断。
-   - 页面高度用 `dvh`（移动浏览器地址栏伸缩时跟着变），不再用整屏 `vh` 固定死。
+   - 宽度分界全站只有 640 / 1024 / 1280 三条；
+   - 内容区内部栏位让位使用容器查询（容器名 `content` 落在各功能块根节点上）；
+   - 页面高度用 `dvh`（移动浏览器地址栏伸缩时跟着变）。
    ========================================================================== */
 
 .app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--background);
-}
-
-/* hub（列表页）、workspace（分组画布 / 简历方案编辑器）与 focus（专注写作区）
-   都是「侧栏 + 内容区」 */
-.app-shell--hub,
-.app-shell--workspace,
-.app-shell--focus {
-  display: flex;
-  width: 100%;
 }
 
 /* App Main Content Containers */
@@ -36,75 +27,45 @@
 .app-main--workspace {
   flex: 1;
   min-width: 0;
+  width: 100%;
   padding: 24px clamp(20px, 3vw, 48px) 56px;
 }
 
 .app-main--hub {
-  /* 概览 / 列表跟着内容区宽度铺满：旧值封顶 1400px，在 2560 这类宽屏上右侧
-     会留出一大片空白（用户反馈）。栅格自己会按内容宽度分列，不需要再人工封顶。 */
   max-width: none;
 }
 
-.app-main--focus {
+.app-main--focus,
+.app-main--conversation {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   width: 100%;
   padding: 0;
-}
-
-/* 内容区的「栏位让位」判据容器。注意：`contain: layout`（container-type 的副作用）
-   会让里面的 `position: fixed` 相对它定位而不是视口，所以容器不能放在 `.app-main`
-   这种包住全部内容的位置；而是分别放在各功能块根节点上（同一个容器名 `content`）：
-   - 经历 / 方案列表：`.experience-hub-panel` / `.plan-hub-panel`
-   - 经历画布：`.focus-canvas-wrapper`
-   - 方案编辑器：`.plan-editor-body`
-   需要相对视口浮出的层（滑出面板 / 弹窗 / 抽屉）一律用媒体查询，见各自文件。 */
-
-/* --------------------------------------------------------------------------
-   窄屏（窗口 ≤ 640）：顶部条 + 滑出面板，内容区独占整行
-   AppShell 在这一档渲染 `.app-topbar` 并把侧栏切成 `.app-sidebar--panel`。
-   -------------------------------------------------------------------------- */
-.app-shell--panel-nav {
+  display: flex;
   flex-direction: column;
-  align-items: stretch;
+  overflow: hidden;
 }
 
-.app-shell--panel-nav .app-main--hub,
-.app-shell--panel-nav .app-main--workspace {
-  padding: 16px 16px calc(48px + env(safe-area-inset-bottom));
-}
-
-/* 手机上再收紧一档：正文列必须在 320 以上，页面留白不能把它吃掉 */
+/* 窄屏（窗口 ≤ 640）：收紧内容区留白，正文列保持舒适可读 */
 @media (max-width: 640px) {
-  .app-shell--panel-nav .app-main--hub,
-  .app-shell--panel-nav .app-main--workspace {
+  .app-main--hub,
+  .app-main--workspace {
     padding: 12px 12px calc(40px + env(safe-area-inset-bottom));
   }
 }
 
 /* --------------------------------------------------------------------------
-   专注写作区的非模态区域展开（ADR 004 §2.1，04k 改到内容区）
-
-   视口高度锁在 shell 上（禁止页面级滚动），把「内容区页头以下的剩余高度」
-   整块交给写作区，由写作区自己的滚动容器滚动。因此页头（含保存态 Chip）与
-   面包屑在写作全程始终可见可点，且左侧导航不再被切断。
-
-   高度用 `dvh`：移动浏览器收起 / 展开地址栏、软键盘弹起时视口高度会变，
-   `100vh` 不跟着变，底部内容就会被顶到视口之外。
+   对话工作台与专注写作区的视口锁高模式
    -------------------------------------------------------------------------- */
+.app-shell--conversation,
 .app-shell--focus {
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
 }
 
-.app-shell--focus .app-main--focus {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
+.app-shell--conversation .workbench-view-container,
 .app-shell--focus .workbench-view-container {
   flex: 1;
   min-height: 0;

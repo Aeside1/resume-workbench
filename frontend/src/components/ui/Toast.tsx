@@ -65,12 +65,12 @@ export const toast = {
   }
 }
 
-/** 全局 Toast 区域挂载提供者（顶部居中，与改造前位置一致） */
+/** 全局 Toast 区域挂载提供者（位于常驻顶栏下方居中，避开 56px 顶栏区域） */
 export function ToastProvider({ children }: { children?: React.ReactNode }) {
   return (
     <HasToastContext.Provider value={true}>
       {children}
-      <Toast.Provider placement="top" />
+      <Toast.Provider placement="top" className="app-toast-region" />
     </HasToastContext.Provider>
   )
 }
@@ -84,6 +84,6 @@ export function useToast() {
 
   return {
     ...toast,
-    ToastPortal: hasProvider ? null : <Toast.Provider placement="top" />
+    ToastPortal: hasProvider ? null : <Toast.Provider placement="top" className="app-toast-region" />
   }
 }

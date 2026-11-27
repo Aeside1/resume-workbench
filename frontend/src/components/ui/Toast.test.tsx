@@ -75,4 +75,20 @@ describe('基于 HeroUI Toast 的提示组件与 API 测试', () => {
       expect(alertElem).toHaveTextContent('发生异常')
     })
   })
+
+  it('挂载应用级定位类 app-toast-region 与顶部居中定位类', async () => {
+    render(
+      <ToastProvider>
+        <TestComponent />
+      </ToastProvider>
+    )
+
+    fireEvent.click(screen.getByText('触发成功提示'))
+
+    await waitFor(() => {
+      const region = document.querySelector('.toast-region')
+      expect(region).toBeInTheDocument()
+      expect(region).toHaveClass('app-toast-region', 'toast-region--top')
+    })
+  })
 })

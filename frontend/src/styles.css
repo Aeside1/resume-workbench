@@ -23,6 +23,9 @@
 @import "./styles/layout/workbench-view.css";
 
 /* 4. Features Layer (业务场景模块) */
+/* 4.0 对话工作台 */
+@import "./styles/features/conversation/conversation-workspace.css";
+
 /* 4.1 认证页 */
 @import "./styles/features/auth/auth-page.css";
 

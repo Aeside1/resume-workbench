@@ -1,15 +1,9 @@
 /**
- * 自适应与弹性布局的证伪用例（issue #19 / ADR 010）。
+ * 自适应与弹性布局的证伪用例（issue #19 / ADR 010 / ADR 011 2.0 顶栏导航）。
  *
- * 为什么必须是真浏览器：本票的验收断言的是「真实排版结果」——
- * `documentElement.scrollWidth === innerWidth`、正文列不窄于 320、触控目标 ≥ 44×44、
- * 常显的铅笔图标、手机上替代拖拽的上下移按钮。这些在 jsdom 里没有布局，量不出来。
- *
- * 四档宽度各跑一遍「经历列表 → 经历画布（含亮点抽屉）→ 简历方案列表 → 方案编辑器（含历史版本面板）」，
- * 每档逐步断言「不能左右滑」并留截图。断言失败时把越界的元素一起打印出来，便于定位。
- *
- * 不传 RESPONSIVE_BASE_URL 时自带给一台 vite dev server，保证固定关卡一条命令跑完。
- * 环境变量：RESPONSIVE_BASE_URL / RESPONSIVE_PORT（默认 5283）/ RESPONSIVE_ARTIFACTS / EDGE_PATH。
+ * 四档宽度（390 / 768 / 1024 / 1440）各跑一遍：
+ * 「对话页（含窄屏历史滑出与头像浮窗）→ 经历列表 → 经历画布（含亮点抽屉）→ 简历方案列表 → 方案编辑器（含历史版本面板）」，
+ * 每档逐步断言无横向滚动（scrollWidth <= clientWidth）与窄屏触控尺寸 ≥ 44×44，并留截图。
  */
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -156,7 +150,7 @@ const browser = await puppeteer.launch({
 const errors = []
 const results = []
 const reorderRequests = []
-/** 四档宽度的实测数字（交付时回填到 issue，不靠记忆） */
+/** 四档宽度的实测数字（交付时回填，不靠记忆） */
 const measurements = []
 
 /** 全局只开一个页面：每档宽度前重置 localStorage 与视口 */
@@ -190,7 +184,6 @@ page.on('request', async (request) => {
     return json(contents)
   }
   if (/^\/api\/experience-groups\/\d+\/work-contents$/.test(p)) return json([])
-  // 亮点按工作项 id 回一段同构数据：任何一张卡片点开抽屉都能看到版本行
   const highlightMatch = p.match(/^\/api\/work-contents\/(\d+)\/resume-descriptions$/)
   if (highlightMatch) return json([{ ...highlight, work_content_id: Number(highlightMatch[1]) }])
   if (p === '/api/resume-plans') return json([plan])
@@ -205,13 +198,6 @@ page.on('request', async (request) => {
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/**
- * 滚动到元素并直接触发它的 click（React 的 onClick / HeroUI onPress 都会收到）。
- *
- * 不用 `page.click` 的原因：顶部条是 sticky 的，坐标命中会把点击送给顶部条；
- * 而卡片重排后还有 framer-motion 的布局动画，坐标会漂。本探针验的是排版，
- * 真指针交互留给 `reorder.e2e.mjs`（那里专验拖拽）。
- */
 async function clickElement(selector) {
   const clicked = await page.evaluate((target) => {
     const el = document.querySelector(target)
@@ -224,11 +210,11 @@ async function clickElement(selector) {
   await pause(200)
 }
 
-/** 收集横向越界的元素（排查用）：右沿超出视口，或自身内容宽度超过容器 */
 const measureOverflow = () =>
   page.evaluate(() => {
     const offenders = []
     for (const el of document.querySelectorAll('body *')) {
+      if (el.closest('[aria-hidden="true"]')) continue
       const rect = el.getBoundingClientRect()
       if (rect.width <= 0 || rect.height <= 0) continue
       if (rect.right > window.innerWidth + 1 || rect.left < -1) {
@@ -251,9 +237,6 @@ async function assertNoHorizontalScroll(label) {
     innerWidth: result.innerWidth,
     clientWidth: result.clientWidth
   })
-  // 票面口径是 `scrollWidth === innerWidth`；用 clientWidth 判是更严的等价形式：
-  // clientWidth 不含滚动条占位，内容真的塞得进可视盒才算过（有经典滚动条时
-  // innerWidth 会比 clientWidth 大十几像素，只比 innerWidth 会放过真实溢出）。
   assert.ok(
     result.scrollWidth <= result.clientWidth,
     `${label}：出现横向滚动（scrollWidth=${result.scrollWidth} > clientWidth=${result.clientWidth}，innerWidth=${result.innerWidth}）；越界元素：${result.offenders.join(' | ') || '无'}`
@@ -261,7 +244,6 @@ async function assertNoHorizontalScroll(label) {
   return result
 }
 
-/** 与 CSS 同一个判据：容器（`.focus-canvas-wrapper`）的内容盒宽度 */
 const canvasContainerWidth = () =>
   page.evaluate(() => {
     const el = document.querySelector('.focus-canvas-wrapper')
@@ -270,16 +252,13 @@ const canvasContainerWidth = () =>
     return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
   })
 
-/** 扫描文档里所有可见交互元素的最小边长（触控尺寸 ≥ 44×44） */
-/** 扫描文档里可见交互元素的最小边长（触控尺寸 ≥ 44×44）。
- *  按钮类（含 role=button/switch/tab）两个维度都要够；表单字段只看高度——
- *  CSS 只给它设了 `min-height: 44px`，卡宽度不是本票的口径。 */
 const smallTouchTargets = () =>
   page.evaluate(() => {
     const offenders = []
     const buttonSel = 'button, [role="button"], [role="switch"], [role="tab"]'
     const fieldSel = 'input, select, textarea'
     for (const el of document.querySelectorAll(`${buttonSel}, ${fieldSel}`)) {
+      if (el.closest('[aria-hidden="true"]') || el.closest('[inert]')) continue
       const rect = el.getBoundingClientRect()
       const style = getComputedStyle(el)
       if (rect.width <= 0 || rect.height <= 0) continue
@@ -293,25 +272,6 @@ const smallTouchTargets = () =>
     }
     return offenders
   })
-
-const visible = async (selector) =>
-  page.$eval(
-    selector,
-    (el) => {
-      const rect = el.getBoundingClientRect()
-      const style = getComputedStyle(el)
-      return {
-        width: rect.width,
-        height: rect.height,
-        display: style.display,
-        visibility: style.visibility,
-        opacity: Number(style.opacity),
-        top: rect.top,
-        right: rect.right
-      }
-    },
-    selector
-  )
 
 async function check(name, run) {
   try {
@@ -327,16 +287,32 @@ async function check(name, run) {
   }
 }
 
-/** 回到「经历内容」列表：窄屏侧栏是滑出面板，先点顶部条菜单按钮 */
-async function openNavPanelIfNeeded() {
+/** 窄屏顶栏收敛后先点开菜单抽屉 */
+async function openNavDrawerIfNeeded() {
   const menu = await page.$('.app-topbar button[aria-label="打开导航菜单"]')
   if (menu) {
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await pause(100)
     await menu.click()
+    await page.waitForSelector('.app-nav-drawer--open')
     await pause(250)
   }
 }
 
-/** 按可见文字点一个按钮（预览 / 返回编排这类没有 aria-label 的按钮） */
+async function clickTopNavModule(label) {
+  await openNavDrawerIfNeeded()
+  const clicked = await page.evaluate((targetLabel) => {
+    const navButtons = [...document.querySelectorAll('nav[aria-label="主导航"] button')]
+    const button = navButtons.find((el) => (el.textContent || '').replace(/\s+/g, ' ').trim() === targetLabel)
+    if (!button) return false
+    button.scrollIntoView({ block: 'center' })
+    button.click()
+    return true
+  }, label)
+  assert.ok(clicked, `找不到顶栏主导航按钮「${label}」`)
+  await pause(200)
+}
+
 async function clickButtonByText(text) {
   const found = await page.evaluate((label) => {
     const button = [...document.querySelectorAll('button')].find((el) => (el.textContent || '').trim().startsWith(label))
@@ -349,19 +325,6 @@ async function clickButtonByText(text) {
   await pause(150)
 }
 
-async function goToPlans() {
-  await openNavPanelIfNeeded()
-  await clickButtonByLabel('简历方案')
-  await page.waitForSelector('.plan-card-grid')
-}
-
-async function goToExperiences() {
-  await openNavPanelIfNeeded()
-  await clickButtonByLabel('经历内容')
-  await page.waitForSelector('.group-card-clickable-area')
-}
-
-/** 按 aria-label 点一个按钮（窄屏面板开合后按钮可能不在视口中央，统一居中再点） */
 async function clickButtonByLabel(label) {
   const found = await page.evaluate((name) => {
     const button = [...document.querySelectorAll('button')].find((el) => el.getAttribute('aria-label') === name)
@@ -374,6 +337,16 @@ async function clickButtonByLabel(label) {
   await pause(150)
 }
 
+async function goToPlans() {
+  await clickTopNavModule('简历方案')
+  await page.waitForSelector('.plan-card-grid')
+}
+
+async function goToExperiences() {
+  await clickTopNavModule('经历内容')
+  await page.waitForSelector('.group-card-clickable-area')
+}
+
 try {
   await page.evaluateOnNewDocument(() => {
     localStorage.setItem(
@@ -384,15 +357,87 @@ try {
 
   for (const tier of TIERS) {
     const prefix = `${tier.name}`
-    // 每档从同一份初始顺序开跑：上一档点过「下移」后顺序会被换掉
     contents = buildContents()
     await page.setViewport({ width: tier.width, height: tier.height })
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
-    await page.waitForSelector('.group-card-clickable-area')
+    await page.waitForSelector('.conversation-main')
     await pause(200)
 
-    /* ---------------- 1. 经历列表 ---------------- */
-    await check(`${prefix} 经历列表：不左右滑，卡片不越界`, async () => {
+    /* ---------------- 0. 对话页首屏与顶栏 / 头像浮窗 ---------------- */
+    await check(`${prefix} 对话页默认落地：顶栏导航、历史栏让位、无横向滚动`, async () => {
+      await assertNoHorizontalScroll(`${prefix} 对话页`)
+      const hasMenuBtn = Boolean(await page.$('.app-topbar button[aria-label="打开导航菜单"]'))
+      if (tier.width <= 640) {
+        assert.equal(hasMenuBtn, true, `${prefix}：≤640px 应显示顶栏菜单按钮`)
+        assert.equal(await page.$('.app-topbar-nav'), null, `${prefix}：≤640px 应隐藏顶栏横向页签`)
+        const hiddenHistory = await page.$eval('.conversation-history', (el) => el.getAttribute('aria-hidden'))
+        assert.equal(hiddenHistory, 'true', `${prefix}：≤640px 对话历史栏默认应隐藏`)
+
+        // 打开页内对话历史抽屉再关闭
+        await clickButtonByLabel('打开对话历史')
+        await page.waitForSelector('.conversation-history--drawer-open')
+        await pause(250)
+        await assertNoHorizontalScroll(`${prefix} 对话历史抽屉`)
+        await clickButtonByLabel('关闭对话历史')
+        await pause(250)
+      } else {
+        assert.equal(hasMenuBtn, false, `${prefix}：>640px 不应出现顶栏菜单按钮`)
+        assert.ok(await page.$('.app-topbar-nav'), `${prefix}：>640px 应展示顶栏页签导航`)
+        const historyBox = await page.$eval('.conversation-history', (el) => {
+          const rect = el.getBoundingClientRect()
+          return { width: rect.width, height: rect.height }
+        })
+        assert.ok(historyBox.width >= 240, `${prefix}：桌面对话历史栏应展开（实测宽 ${Math.round(historyBox.width)}px）`)
+      }
+
+      if (tier.width <= 1024) {
+        const small = await smallTouchTargets()
+        assert.deepEqual(small, [], `${prefix} 对话页不达 44×44 的可见交互元素：${small.join(' | ')}`)
+      }
+      await page.screenshot({ path: path.join(artifacts, `${prefix}-00-conversation.png`), fullPage: true })
+    })
+
+    await check(`${prefix} 顶栏头像浮窗：不越界、主题开关不重复文案、触控达标`, async () => {
+      try {
+        await clickButtonByLabel('账号与设置')
+        await page.waitForSelector('.app-user-popover')
+        await pause(150)
+        await assertNoHorizontalScroll(`${prefix} 头像浮窗`)
+        const popRect = await page.$eval('.app-user-popover', (el) => {
+          const r = el.getBoundingClientRect()
+          return { left: r.left, right: r.right, width: r.width }
+        })
+        assert.ok(popRect.left >= -1 && popRect.right <= tier.width + 1, `头像浮窗越界：${JSON.stringify(popRect)}`)
+
+        const themeLabels = await page.$$eval('.app-user-popover-theme', (els) =>
+          els.map((el) => (el.textContent || '').match(/深色模式/g)?.length ?? 0)
+        )
+        assert.deepEqual(themeLabels, [1], '深色模式文案不得重复')
+
+        if (tier.width <= 1024) {
+          const small = await smallTouchTargets()
+          assert.deepEqual(small, [], `${prefix} 头像浮窗展开时不达 44×44 的元素：${small.join(' | ')}`)
+        }
+        if (tier.width === 1440) {
+          await page.screenshot({ path: path.join(artifacts, `${prefix}-00b-user-popover-light.png`), fullPage: false })
+          await clickElement('.app-user-popover [role="switch"][aria-label="深色模式"]')
+          await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
+          await pause(150)
+          await page.screenshot({ path: path.join(artifacts, `${prefix}-00c-user-popover-dark.png`), fullPage: false })
+          await clickElement('.app-user-popover [role="switch"][aria-label="深色模式"]')
+          await page.waitForFunction(() => !document.documentElement.classList.contains('dark'))
+        }
+      } finally {
+        await page.keyboard.press('Escape')
+        await pause(150)
+      }
+    })
+
+    /* ---------------- 1. 经历列表（顶栏切出后全宽无历史栏） ---------------- */
+    await check(`${prefix} 经历列表：全宽无历史栏，不左右滑，卡片不越界`, async () => {
+      await goToExperiences()
+      await pause(200)
+      assert.equal(await page.$('.conversation-history'), null, '切到经历内容后左侧不应渲染对话历史栏')
       await assertNoHorizontalScroll(`${prefix} 经历列表`)
       const card = await page.$eval('.experience-group-card', (el) => el.getBoundingClientRect().right)
       assert.ok(card <= tier.width + 1, `卡片右沿 ${Math.round(card)} 超出视口 ${tier.width}`)
@@ -425,7 +470,6 @@ try {
       const side = await page.$('.focus-canvas-side-col')
       const inline = await page.$('.focus-canvas-inline-nav')
       if (containerWidth < 1024) {
-        // 用户反馈：大纲落在整页底部要多滚一趟，改成插在「经历概况」与「具体工作内容」之间
         assert.equal(side, null, `${prefix}：内容区 ${Math.round(containerWidth)}px（<1024）不该再渲染右侧伴随栏`)
         assert.ok(inline, `${prefix}：窄屏应把大纲插到正文中间`)
         const order = await page.evaluate(() => {
@@ -460,7 +504,6 @@ try {
     await check(`${prefix} 排序入口：手机上给上下移按钮，桌面只有拖拽手柄`, async () => {
       const moveButton = await page.$('.work-content-card .work-content-move-actions button')
       const handle = await page.$('.work-content-card .work-content-drag-handle')
-      // 与 CSS 同源判据：容器的内容盒宽度 < 640 才显示按钮（不是窗口宽度，也不拿正文列近似）
       const containerWidth = await canvasContainerWidth()
       assert.ok(handle, '拖拽手柄必须始终存在（桌面拖拽保留）')
       const display = await page.$eval('.work-content-card .work-content-move-actions', (el) => getComputedStyle(el).display)
@@ -468,7 +511,6 @@ try {
         assert.ok(moveButton, `${prefix}：内容区 ${Math.round(containerWidth)}px（<640）时必须能用按钮排序`)
         const box = await (await page.$('.work-content-card .work-content-move-actions button')).boundingBox()
         assert.ok(box && box.width >= 44 && box.height >= 44, `${prefix}：上移按钮 ${JSON.stringify(box)} 小于 44×44`)
-        // 真的能用：点「下移」后顺序翻转，并且排序请求带着完整新顺序
         const before = await page.$$eval('.work-content-card', (els) => els.map((el) => el.id))
         await pause(400)
         await clickElement('.work-content-card .work-content-move-actions button[aria-label="下移工作内容"]')
@@ -487,7 +529,6 @@ try {
       try {
         await clickElement('#work-content-20 .resume-desc-trigger-btn')
         await page.waitForSelector('.resume-drawer-panel')
-        // 亮点是抽屉挂载后才拉的，等卡片真的渲染出来再量（否则量的是空态）
         await page.waitForSelector('.resume-version-card')
         await pause(200)
         await assertNoHorizontalScroll(`${prefix} 亮点抽屉`)
@@ -504,9 +545,13 @@ try {
         }
         await page.screenshot({ path: path.join(artifacts, `${prefix}-03-drawer.png`), fullPage: true })
       } finally {
-        // 抽屉是模态的：无论断言成败都要关掉，否则后面的导航全被 inert 挡住
         await page.keyboard.press('Escape')
-        await pause(400)
+        await pause(250)
+        if (await page.$('.resume-drawer-panel')) {
+          await clickButtonByLabel('关闭抽屉').catch(() => {})
+        }
+        await page.waitForFunction(() => !document.querySelector('.resume-drawer-panel'), { timeout: 5000 }).catch(() => {})
+        await pause(150)
       }
     })
 
@@ -514,6 +559,7 @@ try {
     await check(`${prefix} 简历方案列表：不左右滑`, async () => {
       await goToPlans()
       await pause(250)
+      assert.equal(await page.$('.conversation-history'), null, '切到简历方案后左侧不应渲染对话历史栏')
       await assertNoHorizontalScroll(`${prefix} 简历方案列表`)
       await page.screenshot({ path: path.join(artifacts, `${prefix}-04-plans.png`), fullPage: true })
     })
@@ -562,7 +608,7 @@ try {
       await pause(200)
     })
 
-    /* ---------------- 3.5 弹窗（第⑤块的唯一可判定证据） ---------------- */
+    /* ---------------- 3.5 弹窗 ---------------- */
     await check(`${prefix} 新建经历弹窗：贴边不溢出`, async () => {
       await goToExperiences()
       try {
@@ -578,7 +624,6 @@ try {
           dialog.left >= -1 && dialog.right <= tier.width + 1,
           `弹窗越界：${JSON.stringify(dialog)}（视口 ${tier.width}）`
         )
-        // 弹窗内的控件也要够大（第⑤ + 第⑥块的交集，别只量页面背景）
         if (tier.width <= 1024) {
           const small = await smallTouchTargets()
           assert.deepEqual(small, [], `弹窗打开时不达 44×44 的可见交互元素：${small.join(' | ')}`)
@@ -586,7 +631,12 @@ try {
         await page.screenshot({ path: path.join(artifacts, `${prefix}-09-modal.png`), fullPage: false })
       } finally {
         await page.keyboard.press('Escape')
-        await pause(400)
+        await pause(250)
+        if (await page.$('.modal__dialog')) {
+          await clickButtonByLabel('关闭弹窗').catch(() => {})
+        }
+        await page.waitForFunction(() => !document.querySelector('.modal__dialog'), { timeout: 5000 }).catch(() => {})
+        await pause(150)
       }
     })
 
@@ -609,7 +659,12 @@ try {
           assert.deepEqual(small, [], `抽屉内小于 44×44 的可见交互元素：${small.join(' | ')}`)
         } finally {
           await page.keyboard.press('Escape')
-          await pause(400)
+          await pause(250)
+          if (await page.$('.resume-drawer-panel')) {
+            await clickButtonByLabel('关闭抽屉').catch(() => {})
+          }
+          await page.waitForFunction(() => !document.querySelector('.resume-drawer-panel'), { timeout: 5000 }).catch(() => {})
+          await pause(150)
         }
       })
     }

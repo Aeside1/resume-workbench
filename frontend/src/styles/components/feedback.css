@@ -14,3 +14,12 @@
   color: var(--danger-soft-foreground);
   background: var(--danger-soft);
 }
+
+/* 全局 Toast 区域避开 56px 常驻顶栏并置于顶栏与浮窗/抽屉之上 */
+.app-toast-region {
+  z-index: 70;
+}
+
+.app-toast-region.toast-region--top {
+  top: calc(56px + env(safe-area-inset-top) + 12px);
+}
