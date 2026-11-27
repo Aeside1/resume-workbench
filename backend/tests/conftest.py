@@ -36,17 +36,17 @@ Base.metadata.create_all(bind=engine)
 
 @pytest.fixture(autouse=True)
 def clean_database():
-    db = SessionLocal()
-    db.query(ExperienceGroup).delete()
-    db.query(User).delete()
-    db.commit()
-    db.close()
+    with SessionLocal() as db:
+        db.query(ExperienceGroup).delete()
+        db.query(User).delete()
+        db.commit()
     yield
 
 
 @pytest.fixture(scope="session", autouse=True)
 def remove_test_schema():
     yield
+    engine.dispose()
     admin_engine = create_engine(TEST_DATABASE_URL, future=True)
     with admin_engine.begin() as connection:
         connection.execute(text(f'DROP SCHEMA IF EXISTS "{TEST_SCHEMA}" CASCADE'))
