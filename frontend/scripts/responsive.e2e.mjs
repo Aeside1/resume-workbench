@@ -155,6 +155,70 @@ const conversationSummary = {
   updated_at: '2026-01-01T00:00:00Z'
 }
 
+const LONG_DIFF_BEFORE = `## 背景
+
+财务每天需要人工核对各支付渠道账单与订单系统流水，渠道多、格式不一。
+
+## 实现要点
+
+- 定时拉取各渠道账单文件并解析
+- 按订单号与金额匹配，生成差异报表
+
+## 监控告警
+
+对账任务失败或差异金额超过阈值时发送告警。
+
+## 数据校验
+
+每日对账结束后校验流水总笔数与总金额，防止漏拉账单。
+
+## 异常处理
+
+部分渠道存在延迟到账，在 T+1 再次匹配减少误报。
+
+\`\`\`python
+def reconcile(rows):
+    return [row for row in rows if row["delta"] != 0]
+\`\`\`
+
+## 备注
+
+后续计划接入退款流水与长链接说明：${LONG_TOKEN}`
+
+const LONG_DIFF_AFTER = `## 背景
+
+财务每天需要人工核对各支付渠道账单与订单系统流水，渠道多、格式不一。
+
+## 实现要点
+
+- 定时拉取各渠道账单文件并解析
+- 规则引擎按订单号、金额与渠道手续费规则匹配，目前支持 6 种支付渠道
+
+## 监控告警
+
+对账任务失败或差异金额超过阈值时发送告警。
+
+## 数据校验
+
+每日对账结束后校验流水总笔数与总金额，防止漏拉账单。
+
+## 异常处理
+
+部分渠道存在延迟到账，在 T+1 再次匹配减少误报。
+
+\`\`\`python
+def reconcile(rows):
+    return [row for row in rows if row["delta"] != 0]
+\`\`\`
+
+## 结果
+
+上线后财务每天节省约 2 小时人工核对时间。
+
+## 备注
+
+后续计划接入退款流水与长链接说明：${LONG_TOKEN}`
+
 const demoCards = [
   {
     card_id: 'turn_demo_card_1',
@@ -184,6 +248,54 @@ const demoCards = [
   },
   {
     card_id: 'turn_demo_card_2',
+    turn_id: 'turn_demo',
+    operation: 'update',
+    target_level: 'work_content',
+    target_id: 20,
+    parent_id: 10,
+    path_names: ['星河科技 · 后端开发实习', '支付对账自动化'],
+    target_version: '2026-01-01T00:00:00Z',
+    before_snapshot: {
+      title: '支付对账自动化',
+      detailed_record: LONG_DIFF_BEFORE
+    },
+    proposed_payload: {
+      detailed_record: LONG_DIFF_AFTER
+    },
+    reference_plan_names: [],
+    has_next_layer: false,
+    status: 'pending',
+    decision: null,
+    feedback: null,
+    error_detail: null,
+    applied_entity_id: null
+  },
+  {
+    card_id: 'turn_demo_card_3',
+    turn_id: 'turn_demo',
+    operation: 'update',
+    target_level: 'resume_highlight',
+    target_id: 31,
+    parent_id: 20,
+    path_names: ['星河科技 · 后端开发实习', '订单接口性能优化', '技术深度版'],
+    target_version: '2026-01-01T00:00:00Z',
+    before_snapshot: {
+      label: '技术深度版',
+      content: '重构订单查询链路，引入 Redis 二级缓存与热点 Key 预加载，接口 P99 降至 120ms。'
+    },
+    proposed_payload: {
+      content: '重构订单查询链路，引入 Redis 二级缓存与热点 Key 预加载，将订单接口 P99 从 800ms 降至 120ms。'
+    },
+    reference_plan_names: [],
+    has_next_layer: false,
+    status: 'pending',
+    decision: null,
+    feedback: null,
+    error_detail: null,
+    applied_entity_id: null
+  },
+  {
+    card_id: 'turn_demo_card_4',
     turn_id: 'turn_demo',
     operation: 'delete',
     target_level: 'resume_highlight',
@@ -248,6 +360,22 @@ const conversationDetail = {
       event_type: 'proposal',
       payload: demoCards[1],
       created_at: '2026-01-01T00:00:04Z'
+    },
+    {
+      id: 6,
+      seq: 6,
+      turn_id: 'turn_demo',
+      event_type: 'proposal',
+      payload: demoCards[2],
+      created_at: '2026-01-01T00:00:05Z'
+    },
+    {
+      id: 7,
+      seq: 7,
+      turn_id: 'turn_demo',
+      event_type: 'proposal',
+      payload: demoCards[3],
+      created_at: '2026-01-01T00:00:06Z'
     }
   ],
   turns: [{ turn_id: 'turn_demo', settled: false, cards: demoCards }]
@@ -313,7 +441,9 @@ page.on('request', async (request) => {
       status: 'idle',
       cards: [
         { ...demoCards[0], status: 'applied', decision: 'confirm', applied_entity_id: 901 },
-        { ...demoCards[1], status: 'rejected', decision: 'reject' }
+        { ...demoCards[1], status: 'applied', decision: 'confirm', applied_entity_id: 20 },
+        { ...demoCards[2], status: 'applied', decision: 'confirm', applied_entity_id: 31 },
+        { ...demoCards[3], status: 'rejected', decision: 'reject' }
       ],
       auto_continued: false,
       next_turn_id: null
@@ -590,7 +720,55 @@ try {
       }
       await page.screenshot({ path: path.join(artifacts, `${prefix}-00d-confirm-card.png`), fullPage: true })
 
+      // 翻到第 2 张：修改具体工作内容 Diff 卡片（校验左右/单列对照、折叠展开、无横向溢出）
+      await clickButtonByLabel('下一张卡片')
+      await page.waitForSelector('.cc-diff')
+      await pause(200)
+      await assertNoHorizontalScroll(`${prefix} 修改工作内容 Diff（折叠态）`)
+      if (tier.width <= 640) {
+        assert.ok(await page.$('.cc-diff--stacked'), `${prefix}：≤640px 应切换为单列上下对照`)
+      } else {
+        assert.ok(await page.$('.cc-diff--sbs'), `${prefix}：>640px 应展示双栏左右对照`)
+      }
+      await page.screenshot({ path: path.join(artifacts, `${prefix}-00f-edit-diff-collapsed.png`), fullPage: true })
+
+      const gapBtn = await page.$('.cc-gap')
+      assert.ok(gapBtn, `${prefix}：长段修改 Diff 应折叠未改动区间为「展开未改动内容」`)
+      await clickElement('.cc-gap')
+      await page.waitForSelector('.cc-diff-reset')
+      await pause(150)
+      await assertNoHorizontalScroll(`${prefix} 修改工作内容 Diff（展开态）`)
+      if (tier.width <= 1024) {
+        const small = await smallTouchTargets()
+        assert.deepEqual(small, [], `${prefix} 展开 Diff 后不达 44×44 的元素：${small.join(' | ')}`)
+      }
+      await page.screenshot({ path: path.join(artifacts, `${prefix}-00g-edit-diff-expanded.png`), fullPage: true })
+      await clickElement('.cc-diff-reset')
+      await pause(150)
+
       if (tier.width === 1440) {
+        // 深色模式确认 Diff 可读性截图
+        await clickButtonByLabel('账号与设置')
+        await page.waitForSelector('.app-user-popover')
+        await clickElement('.app-user-popover [role="switch"][aria-label="深色模式"]')
+        await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
+        await page.keyboard.press('Escape')
+        await pause(150)
+        await page.screenshot({ path: path.join(artifacts, `${prefix}-00h-edit-diff-dark.png`), fullPage: true })
+        await clickButtonByLabel('账号与设置')
+        await page.waitForSelector('.app-user-popover')
+        await clickElement('.app-user-popover [role="switch"][aria-label="深色模式"]')
+        await page.waitForFunction(() => !document.documentElement.classList.contains('dark'))
+        await page.keyboard.press('Escape')
+        await pause(150)
+
+        // 切回第 1 张，依次选定全部 4 张卡片并提交看摘要行
+        await clickButtonByLabel('上一张卡片')
+        await pause(100)
+        await clickElement('.cc-card-actions .cc-decision-btn--confirm')
+        await pause(100)
+        await clickElement('.cc-card-actions .cc-decision-btn--confirm')
+        await pause(100)
         await clickElement('.cc-card-actions .cc-decision-btn--confirm')
         await pause(100)
         await clickElement('.cc-card-actions .cc-decision-btn--reject')

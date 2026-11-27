@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button } from '@heroui/react'
 import MarkdownIt from 'markdown-it'
 import type { ConfirmationCardPayload } from '../../api'
+import { EditDiffBody } from './EditDiffBody'
 
 const md = new MarkdownIt({ html: false, breaks: true, linkify: true })
 
@@ -10,33 +11,11 @@ export function SafeMarkdown({ source, className = '' }: { source: string; class
   return <div className={`cc-md ${className}`} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
-const FIELD_LABELS: Record<string, string> = {
-  name: '经历名称',
-  type: '经历类型',
-  organization: '组织',
-  start_date: '开始时间',
-  end_date: '结束时间',
-  description: '背景描述',
-  title: '工作标题',
-  detailed_record: '详细工作内容',
-  technical_materials: '技术材料',
-  result_data: '成果与数据',
-  supplementary_notes: '补充说明',
-  label: '亮点标签',
-  content: '亮点正文'
-}
-
 function formatDateRange(start: unknown, end: unknown): string | null {
   const s = typeof start === 'string' && start.trim() ? start.trim() : null
   const e = typeof end === 'string' && end.trim() ? end.trim() : null
   if (!s && !e) return null
   return `${s ?? '未知'} – ${e ?? '至今'}`
-}
-
-function formatFieldValue(key: string, value: unknown): string {
-  if (value === null || value === undefined || value === '') return '（空）'
-  if (key === 'type') return value === 'internship' ? '实习' : '项目'
-  return String(value)
 }
 
 function LongWorkText({ text }: { text: string }) {
@@ -189,30 +168,5 @@ export function ConfirmCardBody({ card }: { card: ConfirmationCardPayload }) {
     )
   }
 
-  // 修改（update）保底纯只读新旧对照（T5 将替换为左右对照 Diff 视图）
-  const snapshot = before_snapshot ?? {}
-  const changedKeys = Object.keys(proposed_payload)
-  return (
-    <div className="cc-update-fallback">
-      {changedKeys.map((key) => (
-        <div key={key} className="cc-update-field">
-          <span className="cc-update-field-label">{FIELD_LABELS[key] ?? key}</span>
-          <div className="cc-pair">
-            <div className="cc-pair-col">
-              <span className="cc-pair-label">原文</span>
-              <div className="cc-pair-box cc-pair-box--old">
-                {formatFieldValue(key, snapshot[key])}
-              </div>
-            </div>
-            <div className="cc-pair-col">
-              <span className="cc-pair-label">修改后</span>
-              <div className="cc-pair-box cc-pair-box--new">
-                {formatFieldValue(key, proposed_payload[key])}
-              </div>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
+  return <EditDiffBody card={card} />
 }

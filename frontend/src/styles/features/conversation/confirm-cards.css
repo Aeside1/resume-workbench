@@ -483,6 +483,210 @@
   background: var(--surface-secondary);
 }
 
+.cc-md ins,
+.cc-char-inline ins {
+  text-decoration: none;
+  background: var(--success-soft);
+  color: var(--success-soft-foreground);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.cc-md del,
+.cc-char-inline del {
+  text-decoration: line-through;
+  background: var(--danger-soft);
+  color: var(--danger-soft-foreground);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+/* ---------------- 左右对照 / 单列对照 Diff 与上下文折叠 */
+
+.cc-edit-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cc-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cc-diff-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.cc-diff-head .cc-sbs-head {
+  flex: 1;
+}
+
+.cc-diff-reset {
+  margin-left: auto;
+  flex: none;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.cc-diff--sbs .cc-diff-reset {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.cc-gap {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-top: 1px solid var(--separator);
+  border-bottom: 1px solid var(--separator);
+  border-left: 0;
+  border-right: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface-secondary) 65%, transparent);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.cc-gap:hover {
+  color: var(--foreground);
+  background: var(--surface-secondary);
+}
+
+.cc-sbs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-radius: 4px;
+  min-width: 0;
+}
+
+.cc-sbs > * {
+  padding: 6px 10px;
+  min-width: 0;
+}
+
+.cc-sbs > :first-child {
+  border-right: 1px solid var(--separator);
+}
+
+.cc-sbs-head {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.cc-sbs-head > * {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.cc-sbs.cc-row--context {
+  color: var(--muted);
+}
+
+.cc-sbs.cc-row--modify {
+  background: var(--surface-secondary);
+}
+
+.cc-sbs.cc-row--insert > :last-child {
+  background: var(--success-soft);
+}
+
+.cc-sbs.cc-row--delete > :first-child {
+  background: var(--danger-soft);
+  text-decoration: line-through;
+}
+
+.cc-sbs-empty {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface-secondary) 6px 12px);
+}
+
+/* 窄屏单列上下对照 */
+.cc-stacked-row {
+  padding: 8px 10px;
+  border-left: 3px solid transparent;
+  border-radius: 4px;
+  min-width: 0;
+}
+
+.cc-stacked-row.cc-row--context {
+  color: var(--muted);
+}
+
+.cc-stacked-row.cc-row--modify {
+  border-left-color: var(--warning);
+  background: var(--surface-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-stacked-part {
+  min-width: 0;
+}
+
+.cc-stacked-part--old {
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--separator);
+}
+
+.cc-stacked-row.cc-row--insert {
+  border-left-color: var(--success);
+  background: var(--success-soft);
+}
+
+.cc-stacked-row.cc-row--delete {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+  text-decoration: line-through;
+}
+
+.cc-diff-slot-label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.cc-diff-slot-label--ins {
+  color: var(--success-soft-foreground);
+}
+
+.cc-diff-slot-label--del {
+  color: var(--danger-soft-foreground);
+}
+
+.cc-pair-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cc-pair--stacked {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 1024px) {
+  .cc-diff--sbs .cc-diff-reset {
+    position: static;
+    transform: none;
+  }
+}
+
 .cc-group-proposal {
   display: flex;
   flex-direction: column;

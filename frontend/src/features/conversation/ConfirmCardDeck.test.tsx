@@ -2,9 +2,13 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConfirmationCardPayload } from '../../api'
+import { restoreMatchMedia, stubViewportWidth } from '../../test/matchMedia'
 import { ConfirmCardDeck } from './ConfirmCardDeck'
 
-afterEach(cleanup)
+afterEach(() => {
+  restoreMatchMedia()
+  cleanup()
+})
 
 function makeCard(overrides: Partial<ConfirmationCardPayload> = {}): ConfirmationCardPayload {
   return {
@@ -155,11 +159,13 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
     expect(screen.getByText('引入二级缓存降低延迟。')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '暂不可删除' })).toBeDisabled()
 
-    // 5. 修改保底视图
+    // 5. 改写简历亮点字符级对照视图
     fireEvent.click(screen.getByRole('button', { name: '下一张卡片' }))
     expect(screen.getByText('修改')).toBeInTheDocument()
-    expect(screen.getByText('旧版本正文')).toBeInTheDocument()
-    expect(screen.getByText('新版本正文')).toBeInTheDocument()
+    expect(screen.getByText('原文')).toBeInTheDocument()
+    expect(screen.getByText('修改后')).toBeInTheDocument()
+    expect(document.querySelector('del')).toHaveTextContent('旧')
+    expect(document.querySelector('ins')).toHaveTextContent('新')
   })
 
   it('单卡反复改选、跨卡反馈草稿严格隔离，选定后自动跳下一张未决定卡片', () => {
@@ -274,5 +280,119 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
 
     fireEvent.click(feedbackRow)
     expect(within(committedList).queryByText('上线后节省财务对账人力。')).not.toBeInTheDocument()
+  })
+
+  it('修改具体工作内容：左右对照、折叠「展开未改动内容」（无段数统计）、展开后顶栏出现「恢复折叠」并可复位', () => {
+    const beforeDoc = [
+      '## 段落一\n\n未改动开头段一。',
+      '## 段落二\n\n未改动开头段二。',
+      '## 段落三\n\n改动前的直接上文。',
+      '## 段落四\n\n原功能实现描述，包含旧逻辑。',
+      '## 段落五\n\n改动后的直接下文。',
+      '## 段落六\n\n未改动末尾段一。',
+      '## 段落七\n\n未改动末尾段二。'
+    ].join('\n\n')
+
+    const afterDoc = [
+      '## 段落一\n\n未改动开头段一。',
+      '## 段落二\n\n未改动开头段二。',
+      '## 段落三\n\n改动前的直接上文。',
+      '## 段落四\n\n新功能实现描述，包含新规则与 <script>alert(1)</script> 文本。',
+      '## 段落五\n\n改动后的直接下文。',
+      '## 段落六\n\n未改动末尾段一。',
+      '## 段落七\n\n未改动末尾段二。'
+    ].join('\n\n')
+
+    const workEditCard = makeCard({
+      card_id: 'c_work_edit',
+      operation: 'update',
+      target_level: 'work_content',
+      target_id: 20,
+      path_names: ['星河科技', '支付对账自动化'],
+      before_snapshot: {
+        title: '支付对账工具',
+        detailed_record: beforeDoc
+      },
+      proposed_payload: {
+        title: '支付对账自动化平台',
+        detailed_record: afterDoc
+      }
+    })
+
+    const { container } = render(
+      <ConfirmCardDeck
+        turnId="turn_work_diff"
+        cards={[workEditCard]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    // 标题对照与 XSS 安全免疫
+    expect(screen.getByText('工作标题')).toBeInTheDocument()
+    expect(container.querySelector('script')).toBeNull()
+
+    // 初始折叠态：直接上下文可见，窗口外连续 >= 2 块被折叠；无「恢复折叠」、无段数统计
+    expect(screen.getAllByText('改动前的直接上文。').length).toBeGreaterThan(0)
+    expect(screen.queryByText('未改动开头段一。')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '恢复折叠' })).not.toBeInTheDocument()
+
+    const gapButtons = screen.getAllByRole('button', { name: '展开未改动内容' })
+    expect(gapButtons).toHaveLength(2)
+    expect(screen.queryByText(/展开\s*\d+/)).not.toBeInTheDocument()
+
+    // 点击第一个「展开未改动内容」：内容无缝融入正文流，正文内不留收起条，顶栏右侧浮现「恢复折叠」
+    fireEvent.click(gapButtons[0])
+    expect(screen.getAllByText('未改动开头段一。').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('未改动开头段二。').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /收起/ })).not.toBeInTheDocument()
+
+    const resetBtn = screen.getByRole('button', { name: '恢复折叠' })
+    expect(resetBtn).toBeInTheDocument()
+    fireEvent.click(resetBtn)
+
+    // 复位后恢复默认折叠
+    expect(screen.queryByText('未改动开头段一。')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '恢复折叠' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: '展开未改动内容' })).toHaveLength(2)
+  })
+
+  it('窄屏（≤640px）修改具体工作内容转为单列上下对照，带区块标签且未改动上下文仅展示一份', () => {
+    stubViewportWidth(390)
+    const beforeDoc = [
+      '上下文段。',
+      '原实现细节。',
+      '原即将删除段。'
+    ].join('\n\n')
+    const afterDoc = [
+      '上下文段。',
+      '新实现细节。',
+      '新增扩展段。'
+    ].join('\n\n')
+
+    const card = makeCard({
+      card_id: 'c_mobile_diff',
+      operation: 'update',
+      target_level: 'work_content',
+      target_id: 21,
+      path_names: ['星河科技', '对账服务'],
+      before_snapshot: { title: '对账服务', detailed_record: beforeDoc },
+      proposed_payload: { detailed_record: afterDoc }
+    })
+
+    render(
+      <ConfirmCardDeck
+        turnId="turn_mobile_diff"
+        cards={[card]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    // 上下文段在单列模式只展示一次（不重复渲染）
+    expect(screen.getAllByText('上下文段。')).toHaveLength(1)
+    // 明确区块标签
+    expect(screen.getByText('原文')).toBeInTheDocument()
+    expect(screen.getByText('修改后')).toBeInTheDocument()
   })
 })
