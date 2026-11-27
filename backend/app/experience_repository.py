@@ -7,8 +7,9 @@ from .models import ExperienceGroup, WorkContent
 class ExperienceRepository:
     """Persistence adapter for the experience-content aggregate."""
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, autocommit: bool = True):
         self.db = db
+        self.autocommit = autocommit
 
     def group_for_owner(self, group_id: int, owner_id: int) -> ExperienceGroup | None:
         return self.db.scalar(select(ExperienceGroup).where(ExperienceGroup.id == group_id, ExperienceGroup.user_id == owner_id))
@@ -36,13 +37,19 @@ class ExperienceRepository:
 
     def save(self, entity):
         self.db.add(entity)
-        self.db.commit()
+        if self.autocommit:
+            self.db.commit()
+        else:
+            self.db.flush()
         self.db.refresh(entity)
         return entity
 
     def delete(self, entity):
         self.db.delete(entity)
-        self.db.commit()
+        if self.autocommit:
+            self.db.commit()
+        else:
+            self.db.flush()
 
     def commit(self):
         self.db.commit()

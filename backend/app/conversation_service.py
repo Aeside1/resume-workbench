@@ -1,0 +1,565 @@
+"""对话应用服务：管理会话 CRUD、后台流式运行、整轮决策事务与自动续跑。"""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from typing import Any
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+from sqlalchemy.orm import Session
+
+from .agent_contracts import (
+    ConfirmationCardPayload,
+    ModelConfigurationError,
+    RuntimeModelConfig,
+    resolve_runtime_model_config,
+)
+from .agent_engine import build_protocol_model, execute_agent_turn, get_engine_config
+from .conversation_repository import ConversationRepository
+from .conversation_schemas import (
+    CardDecisionItem,
+    ContextRefItem,
+    ConversationDetailView,
+    ConversationEventView,
+    ConversationSummaryView,
+    ConversationTurnCardsView,
+    ModelConfigInput,
+    SendMessageRequest,
+    SendMessageResponse,
+    TurnDecisionsRequest,
+    TurnDecisionsResponse,
+)
+from .experience_service import ExperienceGroupService
+from .models import Conversation, ConversationEvent, User
+from .resume_description_service import ResumeDescriptionService
+from .resume_plan_repository import PlanReferenceRepository
+from .schemas import (
+    ExperienceGroupCreate,
+    ExperienceGroupUpdate,
+    ResumeDescriptionCreate,
+    ResumeDescriptionUpdate,
+    WorkContentCreate,
+    WorkContentUpdate,
+)
+
+_ACTIVE_TASKS: dict[int, asyncio.Task[Any]] = {}
+
+
+def _spawn_turn_task(
+    *,
+    conversation_id: int,
+    user_id: int,
+    turn_id: str,
+    prompt: str,
+    runtime_cfg: RuntimeModelConfig,
+) -> None:
+    """在当前事件循环内启动单轮 Agent 后台任务并登记可清理句柄。"""
+    task = asyncio.create_task(
+        execute_agent_turn(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            turn_id=turn_id,
+            prompt=prompt,
+            runtime_cfg=runtime_cfg,
+        )
+    )
+    _ACTIVE_TASKS[conversation_id] = task
+
+    def _cleanup(done_task: asyncio.Task[Any]) -> None:
+        if _ACTIVE_TASKS.get(conversation_id) is done_task:
+            _ACTIVE_TASKS.pop(conversation_id, None)
+
+    task.add_done_callback(_cleanup)
+
+
+def cancel_conversation_task(conversation_id: int) -> None:
+    """取消指定对话正在运行的后台任务（如删除对话时调用）。"""
+    task = _ACTIVE_TASKS.pop(conversation_id, None)
+    if task is not None and not task.done():
+        task.cancel()
+
+
+def _resolve_model_config(raw: ModelConfigInput | None) -> RuntimeModelConfig:
+    engine_cfg = get_engine_config()
+    require_key = engine_cfg.model_factory is build_protocol_model
+    try:
+        return resolve_runtime_model_config(
+            provider=raw.provider if raw else None,
+            model=raw.model if raw else None,
+            api_key=raw.api_key if raw else None,
+            base_url=raw.base_url if raw else None,
+            require_api_key=require_key,
+        )
+    except ModelConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def _derive_auto_title(content: str) -> str:
+    first_line = next((line.strip() for line in content.splitlines() if line.strip()), "新对话")
+    return first_line[:36] + "..." if len(first_line) > 36 else first_line
+
+
+def _build_user_prompt(content: str, context_refs: list[ContextRefItem]) -> str:
+    if not context_refs:
+        return content
+    refs_text = "；".join(
+        f"{ref.level}#{ref.id}" + (f"({ref.name})" if ref.name else "") for ref in context_refs
+    )
+    return f"[用户关联的经历上下文：{refs_text}]\n\n{content}"
+
+
+def _build_continuation_prompt(settled_cards: list[ConfirmationCardPayload]) -> str:
+    lines = ["用户已提交本轮确认卡片的全部决定，各卡片执行结果如下："]
+    for card in settled_cards:
+        path = " > ".join(card.path_names) or f"{card.target_level}"
+        if card.status == "applied":
+            lines.append(
+                f"- 卡片 {card.card_id}（{card.operation} {card.target_level}「{path}」）："
+                f"已确认写入成功（实体 ID={card.applied_entity_id}）。"
+            )
+        elif card.status == "feedback":
+            lines.append(
+                f"- 卡片 {card.card_id}（{card.operation} {card.target_level}「{path}」）："
+                f"用户要求按意见重写，反馈内容：{card.feedback}"
+            )
+        else:
+            lines.append(
+                f"- 卡片 {card.card_id}（{card.operation} {card.target_level}「{path}」）：用户已拒绝。"
+            )
+    lines.append("请基于以上已写入的资产状态与用户反馈意见继续整理；无须对已拒绝或已完成且无需延续的项目重复提案。")
+    return "\n".join(lines)
+
+
+def _extract_turns(events: list[ConversationEvent]) -> list[ConversationTurnCardsView]:
+    turns_order: list[str] = []
+    cards_by_turn: dict[str, dict[str, ConfirmationCardPayload]] = {}
+    settled_turns: set[str] = set()
+
+    for ev in events:
+        if ev.event_type == "proposal":
+            card = ConfirmationCardPayload.model_validate(ev.payload)
+            if card.turn_id not in cards_by_turn:
+                turns_order.append(card.turn_id)
+                cards_by_turn[card.turn_id] = {}
+            cards_by_turn[card.turn_id][card.card_id] = card
+        elif ev.event_type == "turn_decisions":
+            t_id = ev.payload.get("turn_id") or ev.turn_id
+            if not t_id:
+                continue
+            settled_turns.add(t_id)
+            for raw_card in ev.payload.get("cards", []):
+                card = ConfirmationCardPayload.model_validate(raw_card)
+                if t_id in cards_by_turn:
+                    cards_by_turn[t_id][card.card_id] = card
+
+    return [
+        ConversationTurnCardsView(
+            turn_id=t_id,
+            settled=t_id in settled_turns,
+            cards=list(cards_by_turn[t_id].values()),
+        )
+        for t_id in turns_order
+    ]
+
+
+def _summary_view(conv: Conversation, has_pending_cards: bool) -> ConversationSummaryView:
+    return ConversationSummaryView(
+        id=conv.id,
+        title=conv.title,
+        title_locked=conv.title_locked,
+        status=conv.status,  # type: ignore[arg-type]
+        active_turn_id=conv.active_turn_id,
+        has_pending_cards=has_pending_cards,
+        total_requests=conv.total_requests,
+        total_tool_calls=conv.total_tool_calls,
+        total_input_tokens=conv.total_input_tokens,
+        total_output_tokens=conv.total_output_tokens,
+        created_at=conv.created_at,
+        updated_at=conv.updated_at,
+    )
+
+
+class ConversationService:
+    """对话资源、消息触发与整轮确认提交的领域应用服务。"""
+
+    def __init__(self, db: Session, user: User):
+        self.db = db
+        self.user = user
+        self.repo = ConversationRepository(db)
+
+    def _require_owned(self, conversation_id: int) -> Conversation:
+        conv = self.repo.get_for_owner(conversation_id, self.user.id)
+        if conv is None:
+            raise HTTPException(status_code=404, detail="对话不存在")
+        return conv
+
+    def list_conversations(self, query: str | None = None) -> list[ConversationSummaryView]:
+        convs = self.repo.list_for_owner(self.user.id, query=query)
+        return [_summary_view(c, self.repo.has_pending_or_stale_cards(c.id)) for c in convs]
+
+    def create_conversation(self, title: str | None = None) -> ConversationDetailView:
+        conv = self.repo.create(self.user.id, title=title or "新对话")
+        if title:
+            conv.title_locked = True
+            self.db.commit()
+            self.db.refresh(conv)
+        return self.get_conversation_detail(conv.id)
+
+    def get_conversation_detail(self, conversation_id: int) -> ConversationDetailView:
+        conv = self._require_owned(conversation_id)
+        events = self.repo.list_events(conv.id, after_seq=0)
+        turns = _extract_turns(events)
+        has_pending = any(not t.settled and bool(t.cards) for t in turns)
+        summary = _summary_view(conv, has_pending)
+        return ConversationDetailView(
+            **summary.model_dump(),
+            events=[ConversationEventView.model_validate(ev) for ev in events],
+            turns=turns,
+        )
+
+    def rename_conversation(self, conversation_id: int, title: str) -> ConversationSummaryView:
+        conv = self._require_owned(conversation_id)
+        conv.title = title
+        conv.title_locked = True
+        self.db.commit()
+        self.db.refresh(conv)
+        return _summary_view(conv, self.repo.has_pending_or_stale_cards(conv.id))
+
+    def delete_conversation(self, conversation_id: int) -> None:
+        conv = self._require_owned(conversation_id)
+        cancel_conversation_task(conv.id)
+        self.repo.delete(conv)
+
+    def send_message(self, conversation_id: int, request: SendMessageRequest) -> SendMessageResponse:
+        conv = self._require_owned(conversation_id)
+        if conv.status == "running":
+            raise HTTPException(status_code=409, detail="当前对话正在生成回复，请等待本轮完成后再发送")
+        if self.repo.has_pending_or_stale_cards(conv.id):
+            raise HTTPException(status_code=409, detail="当前轮次存在待处理确认卡片，请先完成本轮决定并提交")
+
+        runtime_cfg = _resolve_model_config(request.runtime_model_config)
+        turn_id = f"turn_{uuid.uuid4().hex[:12]}"
+
+        if not conv.title_locked and conv.title == "新对话":
+            conv.title = _derive_auto_title(request.content)
+
+        user_event = self.repo.append_event(
+            conv.id,
+            turn_id=turn_id,
+            event_type="user_message",
+            payload={
+                "turn_id": turn_id,
+                "content": request.content,
+                "context_refs": [ref.model_dump() for ref in request.context_refs],
+            },
+            autocommit=False,
+        )
+        assert user_event is not None
+        self.repo.update_status(conv.id, status="running", active_turn_id=turn_id, autocommit=False)
+        self.db.commit()
+        self.db.refresh(user_event)
+
+        prompt = _build_user_prompt(request.content, request.context_refs)
+        _spawn_turn_task(
+            conversation_id=conv.id,
+            user_id=self.user.id,
+            turn_id=turn_id,
+            prompt=prompt,
+            runtime_cfg=runtime_cfg,
+        )
+        return SendMessageResponse(
+            conversation_id=conv.id,
+            turn_id=turn_id,
+            user_message_seq=user_event.seq,
+            status="running",
+        )
+
+    def submit_turn_decisions(
+        self,
+        conversation_id: int,
+        turn_id: str,
+        request: TurnDecisionsRequest,
+    ) -> TurnDecisionsResponse:
+        conv = self._require_owned(conversation_id)
+        if conv.status == "running":
+            raise HTTPException(status_code=409, detail="对话仍在运行中，暂不可提交决定")
+
+        events = self.repo.list_events(conv.id, after_seq=0)
+        turns = {t.turn_id: t for t in _extract_turns(events)}
+        turn_view = turns.get(turn_id)
+        if turn_view is None or not turn_view.cards:
+            raise HTTPException(status_code=404, detail="未找到指定轮次的确认卡片")
+        if turn_view.settled:
+            raise HTTPException(status_code=409, detail="该轮次确认卡片已提交结算")
+
+        cards_by_id = {c.card_id: c for c in turn_view.cards}
+        decision_map = _validate_decision_coverage(cards_by_id, request.decisions)
+
+        exp_service = ExperienceGroupService(self.db, self.user, autocommit=False)
+        hl_service = ResumeDescriptionService(self.db, self.user, autocommit=False)
+        ref_repo = PlanReferenceRepository(self.db)
+
+        conflicts: list[dict[str, Any]] = []
+        stale_errors: dict[str, str] = {}
+        settled_cards: list[ConfirmationCardPayload] = []
+
+        for card in turn_view.cards:
+            item = decision_map[card.card_id]
+            if item.decision == "reject":
+                settled_cards.append(
+                    card.model_copy(update={"status": "rejected", "decision": "reject", "feedback": None})
+                )
+                continue
+            if item.decision == "feedback":
+                settled_cards.append(
+                    card.model_copy(
+                        update={"status": "feedback", "decision": "feedback", "feedback": item.feedback}
+                    )
+                )
+                continue
+
+            if card.status == "stale":
+                msg = card.error_detail or "该卡片关联的目标对象已被修改，请改选「反馈」重写或「拒绝」"
+                conflicts.append(
+                    {"card_id": card.card_id, "reason": "stale", "message": msg, "reference_plan_names": []}
+                )
+                stale_errors[card.card_id] = msg
+                continue
+
+            applied_id, conflict = _apply_confirmed_card(card, exp_service, hl_service, ref_repo)
+            if conflict is not None:
+                conflicts.append(conflict)
+                if conflict["reason"] == "stale":
+                    stale_errors[card.card_id] = conflict["message"]
+                continue
+
+            settled_cards.append(
+                card.model_copy(
+                    update={
+                        "status": "applied",
+                        "decision": "confirm",
+                        "feedback": None,
+                        "applied_entity_id": applied_id,
+                    }
+                )
+            )
+
+        if conflicts:
+            self.db.rollback()
+            if stale_errors:
+                self.repo.mark_proposal_cards_stale(conv.id, turn_id, stale_errors)
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": "部分确认卡片因目标已变更或被简历方案引用而无法写入，已整批取消提交",
+                    "conflicts": conflicts,
+                },
+            )
+
+        has_feedback = any(c.status == "feedback" for c in settled_cards)
+        has_next = any(c.status == "applied" and c.has_next_layer for c in settled_cards)
+        auto_continued = has_feedback or has_next
+
+        runtime_cfg: RuntimeModelConfig | None = None
+        if auto_continued:
+            runtime_cfg = _resolve_model_config(request.runtime_model_config)
+
+        next_turn_id = f"turn_{uuid.uuid4().hex[:12]}" if auto_continued else None
+        next_status = "running" if auto_continued else "idle"
+
+        self.repo.append_event(
+            conv.id,
+            turn_id=turn_id,
+            event_type="turn_decisions",
+            payload={
+                "turn_id": turn_id,
+                "cards": [c.model_dump() for c in settled_cards],
+                "auto_continued": auto_continued,
+                "next_turn_id": next_turn_id,
+            },
+            autocommit=False,
+        )
+        self.repo.update_status(conv.id, status=next_status, active_turn_id=next_turn_id, autocommit=False)
+        self.db.commit()
+
+        if auto_continued and next_turn_id is not None and runtime_cfg is not None:
+            _spawn_turn_task(
+                conversation_id=conv.id,
+                user_id=self.user.id,
+                turn_id=next_turn_id,
+                prompt=_build_continuation_prompt(settled_cards),
+                runtime_cfg=runtime_cfg,
+            )
+
+        return TurnDecisionsResponse(
+            conversation_id=conv.id,
+            turn_id=turn_id,
+            status=next_status,  # type: ignore[arg-type]
+            cards=settled_cards,
+            auto_continued=auto_continued,
+            next_turn_id=next_turn_id,
+        )
+
+
+def _validate_decision_coverage(
+    cards_by_id: dict[str, ConfirmationCardPayload],
+    decisions: list[CardDecisionItem],
+) -> dict[str, CardDecisionItem]:
+    decision_map: dict[str, CardDecisionItem] = {}
+    for item in decisions:
+        if item.card_id not in cards_by_id:
+            raise HTTPException(status_code=422, detail=f"未知的确认卡片 ID: {item.card_id}")
+        if item.card_id in decision_map:
+            raise HTTPException(status_code=422, detail=f"重复提交了卡片 ID: {item.card_id}")
+        if item.decision == "feedback" and not item.feedback:
+            raise HTTPException(status_code=422, detail=f"卡片 {item.card_id} 选择反馈时必须填写修改意见")
+        decision_map[item.card_id] = item
+
+    missing = sorted(set(cards_by_id) - set(decision_map))
+    if missing:
+        raise HTTPException(status_code=422, detail=f"必须选定本轮全部确认卡片后再提交，缺少：{', '.join(missing)}")
+    return decision_map
+
+
+def _check_target_version(
+    card: ConfirmationCardPayload,
+    exp_service: ExperienceGroupService,
+    hl_service: ResumeDescriptionService,
+) -> dict[str, Any] | None:
+    if card.operation == "create":
+        return None
+    if card.target_id is None:
+        return {"card_id": card.card_id, "reason": "validation_error", "message": "缺少目标对象 ID", "reference_plan_names": []}
+    try:
+        if card.target_level == "experience_group":
+            entity = exp_service.group(card.target_id)
+        elif card.target_level == "work_content":
+            entity = exp_service.content(card.target_id)
+        else:
+            entity = hl_service.highlight(card.target_id)
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            return {
+                "card_id": card.card_id,
+                "reason": "stale",
+                "message": "目标对象已被删除，卡片已失效",
+                "reference_plan_names": [],
+            }
+        return {"card_id": card.card_id, "reason": "validation_error", "message": str(exc.detail), "reference_plan_names": []}
+
+    if card.target_version and entity.updated_at.isoformat() != card.target_version:
+        return {
+            "card_id": card.card_id,
+            "reason": "stale",
+            "message": "目标对象在卡片生成后已被页面修改，卡片已失效，请重新生成或改选其他决定",
+            "reference_plan_names": [],
+        }
+    return None
+
+
+def _apply_confirmed_card(
+    card: ConfirmationCardPayload,
+    exp_service: ExperienceGroupService,
+    hl_service: ResumeDescriptionService,
+    ref_repo: PlanReferenceRepository,
+) -> tuple[int | None, dict[str, Any] | None]:
+    stale_conflict = _check_target_version(card, exp_service, hl_service)
+    if stale_conflict is not None:
+        return None, stale_conflict
+
+    try:
+        if card.target_level == "experience_group":
+            return _apply_group_op(card, exp_service), None
+        if card.target_level == "work_content":
+            return _apply_content_op(card, exp_service), None
+        return _apply_highlight_op(card, hl_service), None
+    except HTTPException as exc:
+        if exc.status_code == 409:
+            refs = _query_references(card, ref_repo)
+            return None, {
+                "card_id": card.card_id,
+                "reason": "reference_conflict",
+                "message": str(exc.detail),
+                "reference_plan_names": refs,
+            }
+        if exc.status_code == 404:
+            return None, {
+                "card_id": card.card_id,
+                "reason": "stale",
+                "message": str(exc.detail),
+                "reference_plan_names": [],
+            }
+        return None, {
+            "card_id": card.card_id,
+            "reason": "validation_error",
+            "message": str(exc.detail),
+            "reference_plan_names": [],
+        }
+    except (ValidationError, ValueError) as exc:
+        return None, {
+            "card_id": card.card_id,
+            "reason": "validation_error",
+            "message": str(exc),
+            "reference_plan_names": [],
+        }
+
+
+def _query_references(card: ConfirmationCardPayload, ref_repo: PlanReferenceRepository) -> list[str]:
+    if card.target_id is None:
+        return []
+    if card.target_level == "experience_group":
+        return ref_repo.plans_referencing_group(card.target_id)
+    if card.target_level == "work_content":
+        return ref_repo.plans_referencing_content(card.target_id)
+    return ref_repo.plans_referencing_highlight(card.target_id)
+
+
+def _apply_group_op(card: ConfirmationCardPayload, service: ExperienceGroupService) -> int | None:
+    if card.operation == "create":
+        data = ExperienceGroupCreate(**card.proposed_payload).model_dump()
+        return service.create_group(data).id
+    assert card.target_id is not None
+    if card.operation == "update":
+        data = ExperienceGroupUpdate(**card.proposed_payload).model_dump(exclude_unset=True)
+        return service.update_group(card.target_id, data).id
+    if card.operation == "archive":
+        archived = bool(card.proposed_payload.get("archived", True))
+        return service.set_group_archived(card.target_id, archived).id
+    service.delete_group(card.target_id)
+    return card.target_id
+
+
+def _apply_content_op(card: ConfirmationCardPayload, service: ExperienceGroupService) -> int | None:
+    if card.operation == "create":
+        if card.parent_id is None:
+            raise ValueError("新建具体工作内容缺少 parent_id")
+        data = WorkContentCreate(**card.proposed_payload).model_dump()
+        return service.create_content(card.parent_id, data).id
+    assert card.target_id is not None
+    if card.operation == "update":
+        data = WorkContentUpdate(**card.proposed_payload).model_dump(exclude_unset=True)
+        return service.update_content(card.target_id, data).id
+    if card.operation == "archive":
+        archived = bool(card.proposed_payload.get("archived", True))
+        return service.set_content_archived(card.target_id, archived).id
+    service.delete_content(card.target_id)
+    return card.target_id
+
+
+def _apply_highlight_op(card: ConfirmationCardPayload, service: ResumeDescriptionService) -> int | None:
+    if card.operation == "create":
+        if card.parent_id is None:
+            raise ValueError("新建简历亮点缺少 parent_id")
+        data = ResumeDescriptionCreate(**card.proposed_payload).model_dump()
+        return service.create_highlight(card.parent_id, data).id
+    assert card.target_id is not None
+    if card.operation == "update":
+        data = ResumeDescriptionUpdate(**card.proposed_payload).model_dump(exclude_unset=True)
+        return service.update_highlight(card.target_id, data).id
+    if card.operation == "archive":
+        archived = bool(card.proposed_payload.get("archived", True))
+        return service.set_archived(card.target_id, archived).id
+    service.delete_highlight(card.target_id)
+    return card.target_id

@@ -1,0 +1,170 @@
+"""对话与 Agent 路由层 Pydantic 请求/响应契约。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .agent_contracts import (
+    ConfirmationCardPayload,
+    ConversationEventType,
+    ConversationStatus,
+    DecisionChoice,
+)
+
+
+class ModelConfigInput(BaseModel):
+    """前端随请求透传的内存临时模型配置，后端严禁持久化或记录日志。"""
+
+    provider: str | None = Field(default=None, max_length=64)
+    model: str | None = Field(default=None, max_length=128)
+    api_key: str | None = Field(default=None, max_length=512, repr=False)
+    base_url: str | None = Field(default=None, max_length=512)
+
+
+class ContextRefItem(BaseModel):
+    """对话输入框通过 @ 选中的经历上下文引用标签。"""
+
+    level: Literal["experience_group", "work_content"]
+    id: int
+    name: str | None = Field(default=None, max_length=200)
+
+
+class ConversationCreate(BaseModel):
+    """创建新对话请求体。"""
+
+    title: str | None = Field(default=None, max_length=200)
+
+    @field_validator("title")
+    @classmethod
+    def trim_optional_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class ConversationRename(BaseModel):
+    """重命名对话请求体。"""
+
+    title: str = Field(min_length=1, max_length=200)
+
+    @field_validator("title")
+    @classmethod
+    def trim_title(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("对话标题不能为空")
+        return cleaned
+
+
+class SendMessageRequest(BaseModel):
+    """向指定对话发送用户消息的请求体。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    content: str = Field(min_length=1, max_length=20000)
+    context_refs: list[ContextRefItem] = Field(default_factory=list)
+    runtime_model_config: ModelConfigInput | None = Field(default=None, alias="model_config")
+
+    @field_validator("content")
+    @classmethod
+    def trim_content(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("消息内容不能为空")
+        return cleaned
+
+
+class CardDecisionItem(BaseModel):
+    """单张确认卡片的决策条目，严禁客户端修改提议正文。"""
+
+    card_id: str = Field(min_length=1, max_length=128)
+    decision: DecisionChoice
+    feedback: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("feedback")
+    @classmethod
+    def trim_feedback(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class TurnDecisionsRequest(BaseModel):
+    """整轮确认卡片批量提交请求体。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    decisions: list[CardDecisionItem] = Field(min_length=1)
+    runtime_model_config: ModelConfigInput | None = Field(default=None, alias="model_config")
+
+
+class ConversationEventView(BaseModel):
+    """单条对话事件视图。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    seq: int
+    turn_id: str | None
+    event_type: ConversationEventType
+    payload: dict
+    created_at: datetime
+
+
+class ConversationTurnCardsView(BaseModel):
+    """按轮次聚合解析的确认卡片组及结算状态。"""
+
+    turn_id: str
+    settled: bool
+    cards: list[ConfirmationCardPayload] = Field(default_factory=list)
+
+
+class ConversationSummaryView(BaseModel):
+    """对话历史侧边栏摘要视图。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    title_locked: bool
+    status: ConversationStatus
+    active_turn_id: str | None
+    has_pending_cards: bool = False
+    total_requests: int
+    total_tool_calls: int
+    total_input_tokens: int
+    total_output_tokens: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ConversationDetailView(ConversationSummaryView):
+    """单个对话完整详情（含事件流与各轮卡片最新状态）。"""
+
+    events: list[ConversationEventView] = Field(default_factory=list)
+    turns: list[ConversationTurnCardsView] = Field(default_factory=list)
+
+
+class SendMessageResponse(BaseModel):
+    """发送消息触发后台运行后的响应体。"""
+
+    conversation_id: int
+    turn_id: str
+    user_message_seq: int
+    status: ConversationStatus
+
+
+class TurnDecisionsResponse(BaseModel):
+    """整轮卡片提交决策后的执行响应体。"""
+
+    conversation_id: int
+    turn_id: str
+    status: ConversationStatus
+    cards: list[ConfirmationCardPayload] = Field(default_factory=list)
+    auto_continued: bool
+    next_turn_id: str | None = None

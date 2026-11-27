@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -19,6 +19,7 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     experience_groups: Mapped[list["ExperienceGroup"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     resume_plans: Mapped[list["ResumePlan"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    conversations: Mapped[list["Conversation"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
 
 class ExperienceGroup(Base):
@@ -178,3 +179,45 @@ class PlanArchive(Base):
     snapshot: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     plan: Mapped[ResumePlan] = relationship(back_populates="archives")
+
+
+class Conversation(Base):
+    """Agent 对话会话表：永久保留用户完整对话历史与模型消息状态，无 TTL 自动清理。"""
+
+    __tablename__ = "conversations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="新对话", nullable=False)
+    title_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    messages_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="idle", nullable=False)
+    active_turn_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    total_requests: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_tool_calls: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_input_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_output_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+    user: Mapped[User] = relationship(back_populates="conversations")
+    events: Mapped[list["ConversationEvent"]] = relationship(
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="ConversationEvent.seq",
+    )
+
+
+class ConversationEvent(Base):
+    """对话事件流表：以单调递增 seq 记录框架无关的对话事件与提案卡片载荷，支持断线续传。"""
+
+    __tablename__ = "conversation_events"
+    __table_args__ = (UniqueConstraint("conversation_id", "seq", name="uq_conversation_events_seq"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    turn_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    conversation: Mapped[Conversation] = relationship(back_populates="events")

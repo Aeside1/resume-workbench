@@ -9,8 +9,8 @@ from .resume_plan_repository import PlanReferenceGuard
 class ExperienceGroupService:
     """Application service for the experience-content aggregate."""
 
-    def __init__(self, db: Session, user: User):
-        self.repository = ExperienceRepository(db)
+    def __init__(self, db: Session, user: User, autocommit: bool = True):
+        self.repository = ExperienceRepository(db, autocommit=autocommit)
         self.references = PlanReferenceGuard(db)
         self.user = user
 

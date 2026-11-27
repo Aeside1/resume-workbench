@@ -1,0 +1,29 @@
+{
+  "DELETE /api/conversations/{conversation_id}": {},
+  "GET /api/conversations": {},
+  "GET /api/conversations/{conversation_id}": {},
+  "GET /api/conversations/{conversation_id}/events": {},
+  "PATCH /api/conversations/{conversation_id}": {
+    "request_fields": [
+      "title"
+    ]
+  },
+  "POST /api/conversations": {
+    "request_fields": [
+      "title"
+    ]
+  },
+  "POST /api/conversations/{conversation_id}/messages": {
+    "request_fields": [
+      "content",
+      "context_refs",
+      "model_config"
+    ]
+  },
+  "POST /api/conversations/{conversation_id}/turns/{turn_id}/decisions": {
+    "request_fields": [
+      "decisions",
+      "model_config"
+    ]
+  }
+}

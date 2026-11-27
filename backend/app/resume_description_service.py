@@ -12,8 +12,8 @@ DEFAULT_LABEL = "新的简历亮点"
 class ResumeDescriptionService:
     """Application service for the resume-highlight aggregate（简历亮点）。"""
 
-    def __init__(self, db: Session, user: User):
-        self.repository = ResumeDescriptionRepository(db)
+    def __init__(self, db: Session, user: User, autocommit: bool = True):
+        self.repository = ResumeDescriptionRepository(db, autocommit=autocommit)
         self.references = PlanReferenceGuard(db)
         self.user = user
 

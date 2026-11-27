@@ -7,8 +7,9 @@ from .models import ExperienceGroup, ResumeDescription, WorkContent
 class ResumeDescriptionRepository:
     """Persistence adapter for the resume-highlight aggregate（简历亮点）。"""
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, autocommit: bool = True):
         self.db = db
+        self.autocommit = autocommit
 
     def content_for_owner(self, content_id: int, owner_id: int) -> WorkContent | None:
         return self.db.scalar(
@@ -47,13 +48,19 @@ class ResumeDescriptionRepository:
 
     def save(self, entity):
         self.db.add(entity)
-        self.db.commit()
+        if self.autocommit:
+            self.db.commit()
+        else:
+            self.db.flush()
         self.db.refresh(entity)
         return entity
 
     def delete(self, entity):
         self.db.delete(entity)
-        self.db.commit()
+        if self.autocommit:
+            self.db.commit()
+        else:
+            self.db.flush()
 
     def commit(self):
         self.db.commit()
