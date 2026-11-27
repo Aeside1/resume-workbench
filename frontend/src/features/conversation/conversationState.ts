@@ -16,6 +16,7 @@ export type ToolStepItem = {
 
 export type ConversationTurnState = {
   turnId: string
+  isContinuation?: boolean
   userMessage?: {
     content: string
     contextRefs: ContextRefItem[]
@@ -28,6 +29,23 @@ export type ConversationTurnState = {
     code?: string
     message: string
   } | null
+}
+
+export type ExperienceContextWorkNode = {
+  id: number
+  title: string
+}
+
+export type ExperienceContextGroupNode = {
+  id: number
+  name: string
+  workContents: ExperienceContextWorkNode[]
+}
+
+export type ConversationContextTag = {
+  key: string
+  label: string
+  level: 'experience_group' | 'work_content'
 }
 
 export type ConversationViewState = {
@@ -236,11 +254,20 @@ export function applyConversationEvent(
     }
     const autoContinued = Boolean(payload.auto_continued)
     const nextTurnId = typeof payload.next_turn_id === 'string' ? payload.next_turn_id : null
+    let finalTurns = nextTurns
+    if (autoContinued && nextTurnId) {
+      const ensured = ensureTurn(nextTurns, nextTurnId)
+      finalTurns = ensured.nextTurns
+      finalTurns[ensured.index] = {
+        ...finalTurns[ensured.index],
+        isContinuation: true
+      }
+    }
     return {
       ...state,
       lastSeq: nextLastSeq,
       seenSeqs: nextSeenSeqs,
-      turns: nextTurns,
+      turns: finalTurns,
       status: autoContinued ? 'running' : 'idle',
       activeTurnId: autoContinued ? nextTurnId : null
     }
@@ -319,6 +346,17 @@ export function hydrateConversationState(detail: ConversationDetailView): Conver
     state = { ...state, turns: nextTurns }
   }
 
+  if (detail.status === 'running' && detail.active_turn_id) {
+    const ensured = ensureTurn(state.turns, detail.active_turn_id)
+    if (!ensured.nextTurns[ensured.index].userMessage) {
+      ensured.nextTurns[ensured.index] = {
+        ...ensured.nextTurns[ensured.index],
+        isContinuation: true
+      }
+    }
+    state = { ...state, turns: ensured.nextTurns }
+  }
+
   return {
     ...state,
     status: detail.status,
@@ -360,13 +398,111 @@ export function applySettledTurn(
   autoContinued: boolean,
   nextTurnId: string | null
 ): ConversationViewState {
-  const nextTurns = state.turns.map((turn) =>
+  let nextTurns = state.turns.map((turn) =>
     turn.turnId === turnId ? { ...turn, settled: true, cards } : turn
   )
+  if (autoContinued && nextTurnId) {
+    const ensured = ensureTurn(nextTurns, nextTurnId)
+    nextTurns = ensured.nextTurns
+    nextTurns[ensured.index] = {
+      ...nextTurns[ensured.index],
+      isContinuation: true
+    }
+  }
   return {
     ...state,
     turns: nextTurns,
     status: autoContinued ? 'running' : 'idle',
     activeTurnId: autoContinued ? nextTurnId : null
   }
+}
+
+/**
+ * 合并用户 `@` 显式引用（历史消息 + 当前草稿）与对话提案 `path_names` 中已识别的经历对象，
+ * 去重后用于对话顶部上下文标签展示。
+ */
+export function deriveConversationContextTags(
+  turns: ConversationTurnState[],
+  draftRefs: ContextRefItem[],
+  experienceTree: ExperienceContextGroupNode[] = []
+): ConversationContextTag[] {
+  const workGroupNameMap = new Map<number, string>()
+  for (const group of experienceTree) {
+    for (const work of group.workContents) {
+      workGroupNameMap.set(work.id, group.name)
+    }
+  }
+
+  const tags: ConversationContextTag[] = []
+  const byLabel = new Map<string, number>()
+
+  const upsertTag = (
+    level: 'experience_group' | 'work_content',
+    label: string,
+    shortWorkTitle?: string
+  ) => {
+    const trimmed = label.trim()
+    if (!trimmed) return
+
+    const existingIdx = byLabel.get(trimmed)
+    if (existingIdx !== undefined) return
+
+    // 若之前仅有孤立工作内容名（因当时未加载经历树），出现完整「分组 > 工作内容」路径时就地升级，避免重复展示
+    if (level === 'work_content' && shortWorkTitle) {
+      const bareIdx = byLabel.get(shortWorkTitle)
+      if (bareIdx !== undefined && tags[bareIdx].level === 'work_content') {
+        byLabel.delete(shortWorkTitle)
+        tags[bareIdx] = {
+          key: `work_content:${trimmed}`,
+          label: trimmed,
+          level: 'work_content'
+        }
+        byLabel.set(trimmed, bareIdx)
+        return
+      }
+    }
+
+    const idx = tags.length
+    tags.push({
+      key: `${level}:${trimmed}`,
+      label: trimmed,
+      level
+    })
+    byLabel.set(trimmed, idx)
+  }
+
+  const addRef = (ref: ContextRefItem) => {
+    const rawName = (ref.name ?? '').trim()
+    if (!rawName) return
+    if (ref.level === 'work_content') {
+      const groupName = workGroupNameMap.get(ref.id)
+      const fullLabel = groupName ? `${groupName} › ${rawName}` : rawName
+      upsertTag('work_content', fullLabel, rawName)
+      return
+    }
+    upsertTag('experience_group', rawName)
+  }
+
+  for (const turn of turns) {
+    for (const ref of turn.userMessage?.contextRefs ?? []) {
+      addRef(ref)
+    }
+    for (const card of turn.cards) {
+      const names = card.path_names.map((n) => n.trim()).filter(Boolean)
+      if (names.length === 0) continue
+      if (card.target_level === 'experience_group') {
+        upsertTag('experience_group', names[0])
+      } else if (names.length >= 2) {
+        upsertTag('work_content', `${names[0]} › ${names[1]}`, names[1])
+      } else {
+        upsertTag('experience_group', names[0])
+      }
+    }
+  }
+
+  for (const ref of draftRefs) {
+    addRef(ref)
+  }
+
+  return tags
 }

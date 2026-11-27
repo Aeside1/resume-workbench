@@ -1,34 +1,38 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Card, CloseIcon, Input, TextArea } from '@heroui/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Button, Card, CloseIcon, Input } from '@heroui/react'
 import {
   AlertCircle,
   Briefcase,
   ChevronDown,
   ChevronRight,
+  FileText,
   History,
   LogIn,
   MessageSquare,
   MessageSquarePlus,
-  SendHorizontal,
   Sparkles
 } from 'lucide-react'
 import {
   ApiError,
   api,
   type CardDecisionItem,
+  type ContextRefItem,
   type ConversationSummaryView
 } from '../../api'
 import { isGuestSession, type Session } from '../../session'
 import { ConfirmCardBody, SafeMarkdown } from './ConfirmCardBody'
 import { ConfirmCardDeck } from './ConfirmCardDeck'
+import { ConversationComposer } from './ConversationComposer'
 import {
   applyConversationEvent,
   applySettledTurn,
   applyTurnConflicts,
   createEmptyConversationState,
+  deriveConversationContextTags,
   hydrateConversationState,
   type ConversationTurnState,
   type ConversationViewState,
+  type ExperienceContextGroupNode,
   type ToolStepItem
 } from './conversationState'
 
@@ -120,11 +124,37 @@ function TurnRow({
     Boolean(turn.error) ||
     isRunningTurn
 
+  const runningHint =
+    turn.isContinuation || !turn.userMessage
+      ? 'Agent 正在基于本轮决定继续整理...'
+      : '正在分析并整理回复...'
+
   return (
     <>
       {turn.userMessage && (
         <div className="cc-user">
-          <div className="cc-user-bubble">{turn.userMessage.content}</div>
+          <div className="cc-user-stack">
+            {turn.userMessage.contextRefs.length > 0 && (
+              <div className="cc-user-refs" aria-label="本条消息关联的经历">
+                {turn.userMessage.contextRefs.map((ref) => {
+                  const refLabel =
+                    ref.name ??
+                    (ref.level === 'experience_group' ? `经历 #${ref.id}` : `工作内容 #${ref.id}`)
+                  return (
+                    <span key={`${ref.level}:${ref.id}`} className="cc-user-ref-tag">
+                      {ref.level === 'experience_group' ? (
+                        <Briefcase size={12} aria-hidden="true" />
+                      ) : (
+                        <FileText size={12} aria-hidden="true" />
+                      )}
+                      <span>{refLabel}</span>
+                    </span>
+                  )
+                })}
+              </div>
+            )}
+            <div className="cc-user-bubble">{turn.userMessage.content}</div>
+          </div>
         </div>
       )}
 
@@ -139,12 +169,13 @@ function TurnRow({
             ) : (
               isRunningTurn &&
               turn.cards.length === 0 && (
-                <p className="cc-agent-thinking">正在分析并整理回复...</p>
+                <p className="cc-agent-thinking">{runningHint}</p>
               )
             )}
 
             {turn.cards.length > 0 && (
               <ConfirmCardDeck
+                key={turn.turnId}
                 turnId={turn.turnId}
                 cards={turn.cards}
                 settled={turn.settled}
@@ -184,6 +215,9 @@ export function ConversationWorkspace({
   const [historyList, setHistoryList] = useState<ConversationSummaryView[]>([])
   const [conversation, setConversation] = useState<ConversationViewState>(createEmptyConversationState)
   const [inputValue, setInputValue] = useState('')
+  const [selectedContextRefs, setSelectedContextRefs] = useState<ContextRefItem[]>([])
+  const [experienceTree, setExperienceTree] = useState<ExperienceContextGroupNode[]>([])
+  const [experienceLoading, setExperienceLoading] = useState(false)
   const [isSending, setIsSending] = useState(false)
   const [isStreaming, setIsStreaming] = useState(false)
   const [submittingTurnId, setSubmittingTurnId] = useState<string | null>(null)
@@ -192,6 +226,7 @@ export function ConversationWorkspace({
 
   const streamAbortRef = useRef<AbortController | null>(null)
   const lastSeqRef = useRef(0)
+  const experienceLoadedRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -229,9 +264,48 @@ export function ConversationWorkspace({
       .catch(() => {})
   }, [isGuest, session.token])
 
+  const loadExperienceTree = useCallback(async () => {
+    if (isGuest) return
+    setExperienceLoading(true)
+    try {
+      const groups = await Promise.resolve(api.experienceGroups(session.token, false))
+      if (!Array.isArray(groups)) return
+      const settled = await Promise.allSettled(
+        groups.map(async (group) => {
+          const works = await Promise.resolve(api.workContents(session.token, group.id, false))
+          return {
+            id: group.id,
+            name: group.name,
+            workContents: Array.isArray(works)
+              ? works.map((item) => ({ id: item.id, title: item.title }))
+              : []
+          } satisfies ExperienceContextGroupNode
+        })
+      )
+      const nodes: ExperienceContextGroupNode[] = settled.map((res, idx) =>
+        res.status === 'fulfilled'
+          ? res.value
+          : { id: groups[idx].id, name: groups[idx].name, workContents: [] }
+      )
+      setExperienceTree(nodes)
+      experienceLoadedRef.current = true
+    } catch {
+      // 经历树加载失败不阻塞发消息
+    } finally {
+      setExperienceLoading(false)
+    }
+  }, [isGuest, session.token])
+
+  const ensureExperienceTree = useCallback(() => {
+    if (!experienceLoadedRef.current && !experienceLoading) {
+      void loadExperienceTree()
+    }
+  }, [experienceLoading, loadExperienceTree])
+
   useEffect(() => {
     refreshHistoryList()
-  }, [refreshHistoryList])
+    void loadExperienceTree()
+  }, [loadExperienceTree, refreshHistoryList])
 
   const startStream = useCallback(
     async (conversationId: number, afterSeq: number) => {
@@ -252,6 +326,11 @@ export function ConversationWorkspace({
         })
       } catch (err) {
         if (controller.signal.aborted) return
+        setConversation((prev) =>
+          prev.status === 'running'
+            ? { ...prev, status: 'error', activeTurnId: null }
+            : prev
+        )
         setGlobalError(err instanceof Error ? err.message : '对话事件流连接中断，请重试')
       } finally {
         if (streamAbortRef.current === controller) {
@@ -273,6 +352,7 @@ export function ConversationWorkspace({
   const handleNewConversation = () => {
     abortActiveStream()
     setConversation(createEmptyConversationState())
+    setSelectedContextRefs([])
     setTurnSubmitErrors({})
     setGlobalError(null)
     closeHistory()
@@ -281,6 +361,7 @@ export function ConversationWorkspace({
   const handleSelectConversation = async (id: number) => {
     abortActiveStream()
     setGlobalError(null)
+    setSelectedContextRefs([])
     setTurnSubmitErrors({})
     closeHistory()
     try {
@@ -295,6 +376,36 @@ export function ConversationWorkspace({
     }
   }
 
+  const handleSelectContextRef = useCallback((ref: ContextRefItem) => {
+    setSelectedContextRefs((prev) => {
+      if (prev.some((item) => item.level === ref.level && item.id === ref.id)) {
+        return prev
+      }
+      return [...prev, ref]
+    })
+  }, [])
+
+  const handleToggleContextRef = useCallback((ref: ContextRefItem) => {
+    setSelectedContextRefs((prev) => {
+      const exists = prev.some((item) => item.level === ref.level && item.id === ref.id)
+      if (exists) {
+        return prev.filter((item) => !(item.level === ref.level && item.id === ref.id))
+      }
+      return [...prev, ref]
+    })
+  }, [])
+
+  const handleRemoveContextRef = useCallback((ref: ContextRefItem) => {
+    setSelectedContextRefs((prev) =>
+      prev.filter((item) => !(item.level === ref.level && item.id === ref.id))
+    )
+  }, [])
+
+  const contextTags = useMemo(
+    () => deriveConversationContextTags(conversation.turns, selectedContextRefs, experienceTree),
+    [conversation.turns, experienceTree, selectedContextRefs]
+  )
+
   const hasPendingCards = conversation.turns.some(
     (turn) => !turn.settled && turn.cards.length > 0
   )
@@ -306,9 +417,11 @@ export function ConversationWorkspace({
     const trimmed = inputValue.trim()
     if (!trimmed || inputLocked) return
 
+    const refsSnapshot = [...selectedContextRefs]
     setGlobalError(null)
     setIsSending(true)
     setInputValue('')
+    setSelectedContextRefs([])
 
     let targetConversationId = conversation.conversationId
     try {
@@ -323,7 +436,8 @@ export function ConversationWorkspace({
       }
 
       const sent = await api.sendConversationMessage(session.token, targetConversationId, {
-        content: trimmed
+        content: trimmed,
+        ...(refsSnapshot.length > 0 ? { context_refs: refsSnapshot } : {})
       })
 
       setConversation((prev) =>
@@ -331,7 +445,7 @@ export function ConversationWorkspace({
           { ...prev, conversationId: targetConversationId },
           sent.user_message_seq,
           'user_message',
-          { turn_id: sent.turn_id, content: trimmed, context_refs: [] },
+          { turn_id: sent.turn_id, content: trimmed, context_refs: refsSnapshot },
           sent.turn_id
         )
       )
@@ -339,6 +453,7 @@ export function ConversationWorkspace({
       void startStream(targetConversationId, sent.user_message_seq)
     } catch (err) {
       setInputValue(trimmed)
+      setSelectedContextRefs(refsSnapshot)
       setGlobalError(err instanceof Error ? err.message : '发送消息失败，请稍后重试')
     } finally {
       setIsSending(false)
@@ -363,6 +478,9 @@ export function ConversationWorkspace({
         applySettledTurn(prev, turnId, res.cards, res.auto_continued, res.next_turn_id)
       )
       refreshHistoryList()
+      if (res.cards.some((card) => card.status === 'applied')) {
+        void loadExperienceTree()
+      }
       if (res.auto_continued) {
         void startStream(conversationId, lastSeqRef.current)
       }
@@ -434,40 +552,25 @@ export function ConversationWorkspace({
     ? '请先完成并提交本轮确认卡片的决定'
     : isBusyRunning
       ? 'Agent 正在回复中，请稍候...'
-      : '输入消息，例如「帮我为支付对账自动化提炼几版简历亮点」，Enter 发送、Shift+Enter 换行'
+      : '输入消息（支持 @ 引用已有经历、/ 快捷任务），Enter 发送、Shift+Enter 换行'
 
   const renderComposer = (centered: boolean) => (
-    <div className={centered ? 'conversation-blank-composer' : 'conversation-composer-shell'}>
-      <div className="conversation-composer-row">
-        <div className="conversation-composer-field">
-          <TextArea
-            ref={composerInputRef}
-            aria-label="输入消息"
-            rows={centered ? 3 : 2}
-            fullWidth
-            disabled={inputLocked}
-            value={inputValue}
-            onChange={(event) => setInputValue(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                void handleSend()
-              }
-            }}
-            placeholder={composerPlaceholder}
-          />
-        </div>
-        <Button
-          isIconOnly
-          variant="primary"
-          aria-label="发送消息"
-          isDisabled={inputLocked || !inputValue.trim()}
-          onPress={() => void handleSend()}
-        >
-          <SendHorizontal size={16} aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
+    <ConversationComposer
+      centered={centered}
+      disabled={inputLocked}
+      placeholder={composerPlaceholder}
+      value={inputValue}
+      onChange={setInputValue}
+      selectedRefs={selectedContextRefs}
+      onSelectRef={handleSelectContextRef}
+      onToggleRef={handleToggleContextRef}
+      onRemoveRef={handleRemoveContextRef}
+      experienceTree={experienceTree}
+      experienceLoading={experienceLoading}
+      onEnsureExperienceTree={ensureExperienceTree}
+      inputRef={composerInputRef}
+      onSend={() => void handleSend()}
+    />
   )
 
   return (
@@ -618,6 +721,27 @@ export function ConversationWorkspace({
           </div>
         ) : (
           <>
+            {contextTags.length > 0 && (
+              <div
+                className="conversation-context-bar"
+                role="region"
+                aria-label="当前对话经历上下文"
+              >
+                <span className="conversation-context-bar-label">当前经历上下文</span>
+                <div className="conversation-context-bar-list">
+                  {contextTags.map((tag) => (
+                    <span key={tag.key} className="conversation-context-chip">
+                      {tag.level === 'experience_group' ? (
+                        <Briefcase size={12} aria-hidden="true" />
+                      ) : (
+                        <FileText size={12} aria-hidden="true" />
+                      )}
+                      <span className="conversation-context-chip-text">{tag.label}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="conversation-scroll" ref={scrollRef}>
               <div className="cc-thread">
                 {conversation.turns.map((turn) => (

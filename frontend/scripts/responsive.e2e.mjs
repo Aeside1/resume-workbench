@@ -691,6 +691,44 @@ try {
       }
     })
 
+    await check(`${prefix} 输入框 @ 引用经历与 / 快捷任务：不越界、无横向滚动、触控达标`, async () => {
+      await clickButtonByLabel('@ 引用经历')
+      await page.waitForSelector('[aria-label="选择引用的经历"]')
+      await pause(150)
+      await assertNoHorizontalScroll(`${prefix} @ 经历选择器浮层`)
+      if (tier.width <= 1024) {
+        const small = await smallTouchTargets()
+        assert.deepEqual(small, [], `${prefix} @ 选择器打开时不达 44×44 的元素：${small.join(' | ')}`)
+      }
+      await clickElement('.conversation-picker-item.is-child')
+      await page.waitForSelector('.conversation-selected-refs .conversation-context-chip')
+      await pause(120)
+      await assertNoHorizontalScroll(`${prefix} 选中 @ 经历标签`)
+      if (tier.width <= 1024) {
+        const small = await smallTouchTargets()
+        assert.deepEqual(small, [], `${prefix} @ 标签展示时不达 44×44 的元素：${small.join(' | ')}`)
+      }
+      if (tier.width === 390 || tier.width === 1440) {
+        await page.screenshot({ path: path.join(artifacts, `${prefix}-00i-context-chip.png`), fullPage: false })
+      }
+      await clickElement('.conversation-context-chip-remove')
+      await pause(100)
+
+      await clickButtonByLabel('/ 快捷任务')
+      await page.waitForSelector('[aria-label="快捷任务提示"]')
+      await pause(150)
+      await assertNoHorizontalScroll(`${prefix} / 快捷任务菜单`)
+      await clickElement('.conversation-picker-item.is-slash')
+      await pause(100)
+      const draftVal = await page.$eval('.conversation-composer-field textarea', (el) => el.value)
+      assert.ok(draftVal.length > 0, `${prefix}：点击 / 快捷任务应填入任务引导文本`)
+      await page.$eval('.conversation-composer-field textarea', (el) => {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
+        setter?.call(el, '')
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    })
+
     await check(`${prefix} 长路径只读确认卡片：不越界、无横向滚动、触控达标`, async () => {
       if (tier.width <= 640) {
         await clickButtonByLabel('打开对话历史')
