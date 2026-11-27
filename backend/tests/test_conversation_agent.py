@@ -15,7 +15,7 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart, Use
 from pydantic_ai import UsageLimits
 
 from app.agent_contracts import RuntimeModelConfig
-from app.agent_engine import build_protocol_model, configure_engine, reset_engine_config
+from app.agent_engine import WORKBENCH_INSTRUCTIONS, build_protocol_model, configure_engine, reset_engine_config
 from app.database import SessionLocal
 from app.main import app
 from app.models import Conversation, ConversationEvent
@@ -595,3 +595,120 @@ def test_protocol_model_factory_zero_branch_switching():
     assert isinstance(oa, OpenAIChatModel)
     assert isinstance(an, AnthropicModel)
     assert isinstance(gg, GoogleModel)
+
+
+def test_extract_highlights_shortcut_read_multi_proposals_and_confirm_subset():
+    """验证为已有工作内容提炼亮点时：先读取定位再产出多张独立 create 卡片，仅确认项写入资产库。"""
+    assert "propose_resume_highlight" in WORKBENCH_INSTRUCTIONS
+    assert "严禁编造事实、指标或数字" in WORKBENCH_INSTRUCTIONS
+
+    def extract_mock_model(cfg: RuntimeModelConfig) -> FunctionModel:
+        async def stream_turn(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaToolCalls]:
+            last_req = next(m for m in reversed(messages) if isinstance(m, ModelRequest))
+            returns = [p for p in last_req.parts if isinstance(p, ToolReturnPart)]
+            if not returns:
+                yield {0: DeltaToolCall(name="list_experiences", json_args="{}", tool_call_id="c_list_hl")}
+                return
+            last_tool = returns[-1]
+            if last_tool.tool_name == "list_experiences":
+                groups = json.loads(last_tool.content) if isinstance(last_tool.content, str) else last_tool.content
+                wc_id = groups[0]["work_contents"][0]["id"]
+                yield {
+                    0: DeltaToolCall(
+                        name="read_work_content",
+                        json_args=json.dumps({"content_id": wc_id}),
+                        tool_call_id="c_read_wc_hl",
+                    )
+                }
+                return
+            if last_tool.tool_name == "read_work_content":
+                detail = json.loads(last_tool.content) if isinstance(last_tool.content, str) else last_tool.content
+                wc_id = detail["id"]
+                variants = [
+                    ("架构并发角度", "将对账脚本重构为异步分片任务队列，跑批耗时从 40 分钟压降到 3 分钟。"),
+                    ("业务稳定性角度", "补齐对账异常自动告警与重跑机制，保障核心交易日终核对零漏单。"),
+                    ("通用精简角度", "主导支付对账自动化改造，显著缩短批处理时长并提升异常可观测性。"),
+                ]
+                calls: DeltaToolCalls = {}
+                for idx, (label, text) in enumerate(variants):
+                    args = {
+                        "operation": "create",
+                        "work_content_id": wc_id,
+                        "label": label,
+                        "content": text,
+                        "has_next_layer": False,
+                    }
+                    calls[idx] = DeltaToolCall(
+                        name="propose_resume_highlight",
+                        json_args=json.dumps(args, ensure_ascii=False),
+                        tool_call_id=f"c_prop_hl_{idx}",
+                    )
+                yield calls
+                return
+            yield "已基于已有工作内容提炼 3 个不同角度的简历亮点，请选择采纳。"
+
+        return FunctionModel(stream_function=stream_turn, model_name="extract-mock")
+
+    configure_engine(model_factory=extract_mock_model)
+    try:
+        with TestClient(app) as client:
+            headers, _ = _register_user(client, "extract_hl@example.com")
+            g = client.post(
+                "/api/experience-groups",
+                headers=headers,
+                json={"name": "订单结算项目", "type": "project"},
+            ).json()
+            wc = client.post(
+                f"/api/experience-groups/{g['id']}/work-contents",
+                headers=headers,
+                json={"title": "支付对账自动化", "detailed_record": "将单线程脚本改为异步分片并补齐告警，耗时由 40 分钟降至 3 分钟。"},
+            ).json()
+
+            conv_id = client.post("/api/conversations", headers=headers, json={}).json()["id"]
+            send_resp = client.post(
+                f"/api/conversations/{conv_id}/messages",
+                headers=headers,
+                json={"content": "请为「支付对账自动化」提炼 3 条不同角度的简历亮点"},
+            )
+            assert send_resp.status_code == 202
+            turn_id = send_resp.json()["turn_id"]
+
+            with client.stream("GET", f"/api/conversations/{conv_id}/events", headers=headers) as sse_resp:
+                events = _parse_sse(sse_resp.read().decode("utf-8"))
+
+            steps = [payload for _, name, payload in events if name == "step"]
+            called_tools = [s["tool_name"] for s in steps if s["phase"] == "tool_call"]
+            assert "list_experiences" in called_tools
+            assert "read_work_content" in called_tools
+            assert called_tools.count("propose_resume_highlight") == 3
+
+            cards = [payload for _, name, payload in events if name == "proposal"]
+            assert len(cards) == 3
+            assert all(c["operation"] == "create" and c["target_level"] == "resume_highlight" for c in cards)
+            by_label = {c["proposed_payload"]["label"]: c for c in cards}
+            assert set(by_label) == {"架构并发角度", "业务稳定性角度", "通用精简角度"}
+
+            # 确认前亮点列表为空
+            assert client.get(f"/api/work-contents/{wc['id']}/resume-descriptions", headers=headers).json() == []
+
+            # 确认前 2 张、拒绝第 3 张
+            dec_resp = client.post(
+                f"/api/conversations/{conv_id}/turns/{turn_id}/decisions",
+                headers=headers,
+                json={
+                    "decisions": [
+                        {"card_id": by_label["架构并发角度"]["card_id"], "decision": "confirm"},
+                        {"card_id": by_label["业务稳定性角度"]["card_id"], "decision": "confirm"},
+                        {"card_id": by_label["通用精简角度"]["card_id"], "decision": "reject"},
+                    ]
+                },
+            )
+            assert dec_resp.status_code == 200
+            assert dec_resp.json()["auto_continued"] is False
+            assert dec_resp.json()["status"] == "idle"
+
+            highlights = client.get(f"/api/work-contents/{wc['id']}/resume-descriptions", headers=headers).json()
+            assert len(highlights) == 2
+            assert {h["label"] for h in highlights} == {"架构并发角度", "业务稳定性角度"}
+    finally:
+        reset_engine_config()
