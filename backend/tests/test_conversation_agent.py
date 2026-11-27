@@ -712,3 +712,111 @@ def test_extract_highlights_shortcut_read_multi_proposals_and_confirm_subset():
             assert {h["label"] for h in highlights} == {"架构并发角度", "业务稳定性角度"}
     finally:
         reset_engine_config()
+
+
+def test_rewrite_highlight_and_restructure_work_content_update_cards():
+    """验证 T5：改写已有亮点与整理工作内容结构时携带完整 before_snapshot 与 target_version，确认后直接替换原正文。"""
+    assert "propose_resume_highlight(operation='update')" in WORKBENCH_INSTRUCTIONS
+    assert "沿用用户已有格式与语气" in WORKBENCH_INSTRUCTIONS
+
+    def rewrite_mock_model(cfg: RuntimeModelConfig) -> FunctionModel:
+        async def stream_turn(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaToolCalls]:
+            last_req = next(m for m in reversed(messages) if isinstance(m, ModelRequest))
+            returns = [p for p in last_req.parts if isinstance(p, ToolReturnPart)]
+            if not returns:
+                yield {0: DeltaToolCall(name="list_experiences", json_args="{}", tool_call_id="c_list_rw")}
+                return
+            last_tool = returns[-1]
+            if last_tool.tool_name == "list_experiences":
+                groups = json.loads(last_tool.content) if isinstance(last_tool.content, str) else last_tool.content
+                wc_id = groups[0]["work_contents"][0]["id"]
+                yield {0: DeltaToolCall(name="read_work_content", json_args=json.dumps({"content_id": wc_id}), tool_call_id="c_wc_rw")}
+                return
+            if last_tool.tool_name == "read_work_content":
+                detail = json.loads(last_tool.content) if isinstance(last_tool.content, str) else last_tool.content
+                wc_id = detail["id"]
+                hl_id = detail["resume_highlights"][0]["id"]
+                yield {
+                    0: DeltaToolCall(
+                        name="propose_work_content",
+                        json_args=json.dumps(
+                            {
+                                "operation": "update",
+                                "target_id": wc_id,
+                                "detailed_record": "背景：单线程对账慢。\n行动：改造为异步分片队列。\n结果：耗时降至 3 分钟。",
+                            },
+                            ensure_ascii=False,
+                        ),
+                        tool_call_id="c_upd_wc",
+                    ),
+                    1: DeltaToolCall(
+                        name="propose_resume_highlight",
+                        json_args=json.dumps(
+                            {
+                                "operation": "update",
+                                "target_id": hl_id,
+                                "content": "重构支付对账为异步分片架构，批处理耗时从 40 分钟降至 3 分钟。",
+                            },
+                            ensure_ascii=False,
+                        ),
+                        tool_call_id="c_upd_hl",
+                    ),
+                }
+                return
+            yield "已生成工作内容整理与亮点改写对照卡片。"
+
+        return FunctionModel(stream_function=stream_turn, model_name="rewrite-mock")
+
+    configure_engine(model_factory=rewrite_mock_model)
+    try:
+        with TestClient(app) as client:
+            headers, _ = _register_user(client, "rewrite_t5@example.com")
+            g, wc, hl = _seed_assets(client, headers)
+
+            conv_id = client.post("/api/conversations", headers=headers, json={}).json()["id"]
+            send_resp = client.post(
+                f"/api/conversations/{conv_id}/messages",
+                headers=headers,
+                json={"content": "帮我梳理这段工作内容结构并把现有亮点改写得更精炼"},
+            )
+            turn_id = send_resp.json()["turn_id"]
+
+            with client.stream("GET", f"/api/conversations/{conv_id}/events", headers=headers) as sse_resp:
+                events = _parse_sse(sse_resp.read().decode("utf-8"))
+
+            cards = [payload for _, name, payload in events if name == "proposal"]
+            assert len(cards) == 2
+            wc_card = next(c for c in cards if c["target_level"] == "work_content")
+            hl_card = next(c for c in cards if c["target_level"] == "resume_highlight")
+
+            assert wc_card["operation"] == "update"
+            assert wc_card["target_version"] is not None
+            assert wc_card["before_snapshot"]["title"] == wc["title"]
+            assert wc_card["before_snapshot"]["detailed_record"] == wc["detailed_record"]
+
+            assert hl_card["operation"] == "update"
+            assert hl_card["target_version"] is not None
+            assert hl_card["before_snapshot"]["label"] == hl["label"]
+            assert hl_card["before_snapshot"]["content"] == hl["content"]
+
+            dec = client.post(
+                f"/api/conversations/{conv_id}/turns/{turn_id}/decisions",
+                headers=headers,
+                json={
+                    "decisions": [
+                        {"card_id": wc_card["card_id"], "decision": "confirm"},
+                        {"card_id": hl_card["card_id"], "decision": "confirm"},
+                    ]
+                },
+            )
+            assert dec.status_code == 200
+
+            updated_hls = client.get(f"/api/work-contents/{wc['id']}/resume-descriptions", headers=headers).json()
+            assert len(updated_hls) == 1
+            assert updated_hls[0]["id"] == hl["id"]
+            assert updated_hls[0]["content"] == "重构支付对账为异步分片架构，批处理耗时从 40 分钟降至 3 分钟。"
+
+            updated_wcs = client.get(f"/api/experience-groups/{g['id']}/work-contents", headers=headers).json()
+            assert "改造为异步分片队列" in updated_wcs[0]["detailed_record"]
+    finally:
+        reset_engine_config()

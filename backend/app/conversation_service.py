@@ -31,6 +31,7 @@ from .conversation_schemas import (
     TurnDecisionsRequest,
     TurnDecisionsResponse,
 )
+from .experience_repository import ExperienceRepository
 from .experience_service import ExperienceGroupService
 from .models import Conversation, ConversationEvent, User
 from .resume_description_service import ResumeDescriptionService
@@ -96,9 +97,56 @@ def _resolve_model_config(raw: ModelConfigInput | None) -> RuntimeModelConfig:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+_TITLE_LEAD_PREFIXES = (
+    "/提炼亮点",
+    "/整理结构",
+    "/面试讲述",
+    "/完善经历",
+    "请帮我",
+    "麻烦帮我",
+    "帮我",
+    "请你",
+    "请为",
+    "请把",
+    "我想",
+    "请",
+)
+
+
 def _derive_auto_title(content: str) -> str:
+    """从首条用户消息清洗命令/客套前缀并提炼简洁可读标题。"""
     first_line = next((line.strip() for line in content.splitlines() if line.strip()), "新对话")
-    return first_line[:36] + "..." if len(first_line) > 36 else first_line
+    cleaned = first_line
+    for prefix in _TITLE_LEAD_PREFIXES:
+        if cleaned.startswith(prefix) and len(cleaned) > len(prefix):
+            cleaned = cleaned[len(prefix) :].lstrip("：:，, ")
+            break
+    cleaned = cleaned.strip() or first_line
+    return cleaned[:24] + "..." if len(cleaned) > 24 else cleaned
+
+
+def _verify_context_refs(db: Session, user_id: int, context_refs: list[ContextRefItem]) -> list[ContextRefItem]:
+    """核对 @ 上下文引用归属，仅保留当前用户真实拥有的资产并使用服务端真实名称。"""
+    if not context_refs:
+        return []
+    exp_repo = ExperienceRepository(db)
+    verified: list[ContextRefItem] = []
+    seen: set[tuple[str, int]] = set()
+    for ref in context_refs:
+        key = (ref.level, ref.id)
+        if key in seen:
+            continue
+        if ref.level == "experience_group":
+            group = exp_repo.group_for_owner(ref.id, user_id)
+            if group is not None:
+                seen.add(key)
+                verified.append(ContextRefItem(level="experience_group", id=group.id, name=group.name))
+        elif ref.level == "work_content":
+            work_content = exp_repo.content_for_owner(ref.id, user_id)
+            if work_content is not None:
+                seen.add(key)
+                verified.append(ContextRefItem(level="work_content", id=work_content.id, name=work_content.title))
+    return verified
 
 
 def _build_user_prompt(content: str, context_refs: list[ContextRefItem]) -> str:
@@ -245,6 +293,7 @@ class ConversationService:
         if not conv.title_locked and conv.title == "新对话":
             conv.title = _derive_auto_title(request.content)
 
+        verified_refs = _verify_context_refs(self.db, self.user.id, request.context_refs)
         user_event = self.repo.append_event(
             conv.id,
             turn_id=turn_id,
@@ -252,7 +301,7 @@ class ConversationService:
             payload={
                 "turn_id": turn_id,
                 "content": request.content,
-                "context_refs": [ref.model_dump() for ref in request.context_refs],
+                "context_refs": [ref.model_dump() for ref in verified_refs],
             },
             autocommit=False,
         )
@@ -261,7 +310,7 @@ class ConversationService:
         self.db.commit()
         self.db.refresh(user_event)
 
-        prompt = _build_user_prompt(request.content, request.context_refs)
+        prompt = _build_user_prompt(request.content, verified_refs)
         _spawn_turn_task(
             conversation_id=conv.id,
             user_id=self.user.id,

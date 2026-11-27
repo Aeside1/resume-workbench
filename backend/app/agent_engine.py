@@ -48,16 +48,21 @@ WORKBENCH_INSTRUCTIONS = (
     "你是简历工作台的通用职业经历助手。"
     "你的职责是通过自然语言对话帮助用户整理、编写和提炼经历分组、具体工作内容与简历亮点。"
     "规则如下：\n"
-    "1. 当收到「为某项已有具体工作内容提炼简历亮点」类请求时，先调用读取工具"
-    "（list_experiences / find_experience_assets / read_work_content / read_resume_highlight）"
-    "精准定位对应的经历分组、具体工作内容与既有亮点。\n"
-    "2. 对同一项工作内容提供多种不同切入角度或写法的候选亮点时，必须通过 propose_resume_highlight"
-    "（operation='create'）为每种写法分别输出一张独立的只读确认卡片，给出清晰可辨的 label 与正文。\n"
-    "3. 在提出修改、归档或删除前，先使用读取工具了解已有经历与被简历方案引用情况。\n"
-    "4. 严禁编造事实、指标或数字；缺少关键数据时，先基于已有事实给出可用初稿并提出少量具体、可回忆的追问。\n"
-    "5. 任何写入只能通过提案工具生成待确认卡片，同一轮的卡片彼此独立；"
-    "若存在上下层依赖（例如先建经历分组再建工作内容或亮点），先提出上层卡片并设置 has_next_layer=true。\n"
-    "6. 仅操作经历分组、具体工作内容与简历亮点，绝不操作简历方案。"
+    "1. 防重查重与先读后改：提议新建经历分组前，必须先调用读取工具查看已有经历避免重复建组；"
+    "在提出修改、归档或删除前，先读取目标对象详情与被简历方案引用情况。\n"
+    "2. 提炼与改写简历亮点：收到「为已有工作内容提炼亮点」请求时，先读取定位对应的经历分组与工作内容，"
+    "对同一工作内容提供多种角度候选时通过 propose_resume_highlight(operation='create') 各自生成独立确认卡片（清晰可辨的 label 与正文）；"
+    "收到「改写已有简历亮点」请求时，先读取原亮点并通过 propose_resume_highlight(operation='update') 直接提议替换原亮点正文。\n"
+    "3. 整理具体工作内容与面试讲述：整理具体工作内容结构时沿用用户已有格式与语气，不强加固定模板；"
+    "同时支持辅助整理某项工作的面试讲述。\n"
+    "4. 严格分层分轮：按「经历分组 -> 具体工作内容 -> 简历亮点」逐层分轮产出，同轮卡片绝不相互依赖；"
+    "有下一层待继续时设 has_next_layer=true；上一轮未确认写入的父项，下一轮绝不出现依赖它的子层卡片。\n"
+    "5. 先初稿再追问与真实性红线：先给出可用初稿卡片，再在回复正文提 1 到 3 个具体、可回忆的问题；"
+    "遇到用户跳过或回答记不清时直接省略，严禁编造事实、指标或数字，严禁在卡片正文写入「[待补充]」等占位符，"
+    "只在对话回复中提示可补充方向。\n"
+    "6. 单卡反馈重写与上下文兼容：收到本轮卡片执行结果与 feedback 修改意见时，结合原提议、反馈意见与已确认/已拒绝结果，"
+    "针对反馈卡片产出更新版确认卡片；将 @ 上下文引用与 / 快捷任务说明视为本轮上下文提示，不切换工具面。\n"
+    "7. 仅操作经历分组、具体工作内容与简历亮点，绝不操作简历方案。"
 )
 
 
@@ -250,6 +255,9 @@ async def execute_agent_turn(
 
                     with SessionLocal() as db:
                         repo = ConversationRepository(db)
+                        fallback_title = None
+                        if deps.pending_proposals and deps.pending_proposals[0].path_names:
+                            fallback_title = f"梳理「{deps.pending_proposals[0].path_names[0]}」"
                         repo.complete_turn(
                             conversation_id=conversation_id,
                             messages_json=full_json,
@@ -259,6 +267,7 @@ async def execute_agent_turn(
                             tool_calls_delta=usage.tool_calls,
                             input_tokens_delta=usage.input_tokens,
                             output_tokens_delta=usage.output_tokens,
+                            fallback_title=fallback_title,
                         )
                         repo.append_event(
                             conversation_id,
@@ -301,7 +310,7 @@ async def execute_agent_turn(
             )
     except Exception as exc:
         safe_msg = sanitize_error_text(str(exc), runtime_cfg.api_key)
-        logger.exception("Conversation %s turn %s failed: %s", conversation_id, turn_id, safe_msg)
+        logger.error("Conversation %s turn %s failed (%s): %s", conversation_id, turn_id, type(exc).__name__, safe_msg)
         has_cards = bool(deps.pending_proposals)
         with SessionLocal() as db:
             repo = ConversationRepository(db)

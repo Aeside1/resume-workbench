@@ -155,6 +155,7 @@ class ConversationRepository:
         tool_calls_delta: int,
         input_tokens_delta: int,
         output_tokens_delta: int,
+        fallback_title: str | None = None,
     ) -> None:
         conv = self.db.scalar(
             select(Conversation).where(Conversation.id == conversation_id).with_for_update()
@@ -164,6 +165,8 @@ class ConversationRepository:
         conv.messages_json = messages_json
         conv.status = status
         conv.active_turn_id = active_turn_id
+        if not conv.title_locked and fallback_title and conv.title in ("新对话", "你好", "开始"):
+            conv.title = fallback_title[:200]
         conv.total_requests += requests_delta
         conv.total_tool_calls += tool_calls_delta
         conv.total_input_tokens += input_tokens_delta
