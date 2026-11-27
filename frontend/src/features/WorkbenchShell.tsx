@@ -17,6 +17,7 @@ import { FocusTopbar, type FocusBreadcrumbLevel } from './FocusTopbar'
 import { GuestBanner } from './GuestBanner'
 import { WorkAreaHeader } from './WorkAreaHeader'
 import { ConversationWorkspace } from './conversation/ConversationWorkspace'
+import { ModelSettingsModal } from './conversation/ModelSettingsModal'
 import { ExperienceHubPanel } from './hub/ExperienceHubPanel'
 import { GuestPlanGate } from './plans/GuestPlanGate'
 import { PlanEditor } from './plans/PlanEditor'
@@ -40,6 +41,7 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
   const [activePlan, setActivePlan] = useState<ResumePlan | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [isCanvasDirty, setIsCanvasDirty] = useState(false)
+  const [isModelSettingsOpen, setIsModelSettingsOpen] = useState(false)
   // 展开专注后页头由内容区自己渲染（FocusTopbar，04k）：
   // 工作项实时标题、伴随栏开合、关闭命令（计数下行）均由外壳持有。
   const [zen, setZen] = useState<ZenTopbarState>({ isOpen: false, title: '' })
@@ -129,7 +131,19 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
   const handleBackToCanvas = useCallback(() => setZenExitSignal((n) => n + 1), [])
 
   const handleOpenSettings = useCallback(() => {
-    toast.info('个人模型与偏好设置将在后续版本接入')
+    if (isGuest) {
+      toast.info('请先登录后再配置个人模型，配置仅保存在本地浏览器')
+      return
+    }
+    setIsModelSettingsOpen(true)
+  }, [isGuest])
+
+  const handleModelSettingsSaved = useCallback((usingPersonalModel: boolean) => {
+    toast.success(
+      usingPersonalModel
+        ? '已保存个人模型配置，仅存储在当前浏览器本地'
+        : '已恢复使用系统默认模型（DeepSeek）'
+    )
   }, [])
 
   const navigationItems: AppNavItem[] = [
@@ -338,6 +352,13 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
           )}
         </motion.div>
       </AppShell>
+      {!isGuest && (
+        <ModelSettingsModal
+          isOpen={isModelSettingsOpen}
+          onClose={() => setIsModelSettingsOpen(false)}
+          onSaved={handleModelSettingsSaved}
+        />
+      )}
     </ToastProvider>
   )
 }

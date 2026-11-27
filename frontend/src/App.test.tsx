@@ -40,6 +40,7 @@ async function loginAs(email: string) {
 
 beforeEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
   vi.resetAllMocks()
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   mocked.experienceGroups.mockResolvedValue([])
@@ -65,7 +66,11 @@ describe('认证后的工作台（2.0 顶栏导航与默认对话页）', () => 
     const menu = openUserMenu()
     expect(within(menu).getByText('a@example.com')).toBeInTheDocument()
     fireEvent.click(within(menu).getByRole('menuitem', { name: '设置' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('个人模型与偏好设置将在后续版本接入')
+    const dialog = await screen.findByRole('dialog', { name: '个人模型设置' })
+    expect(within(dialog).getByText(/仅保存在当前浏览器本地/)).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Base URL（OpenAI 兼容接口地址）')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('API Key')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Model Name')).toBeInTheDocument()
   })
 
   it('注册后可以进入工作台并通过头像浮窗退出登录回到游客对话页', async () => {

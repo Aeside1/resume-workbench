@@ -618,6 +618,15 @@ try {
     contents = buildContents()
     await page.setViewport({ width: tier.width, height: tier.height })
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
+    const hadStoredConv = await page.evaluate(() => {
+      const existed = Boolean(sessionStorage.getItem('resume-active-conversation-id'))
+      sessionStorage.clear()
+      localStorage.removeItem('resume-personal-model-config')
+      return existed
+    })
+    if (hadStoredConv) {
+      await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
+    }
     await page.waitForSelector('.conversation-main')
     await pause(200)
 
@@ -631,11 +640,16 @@ try {
         const hiddenHistory = await page.$eval('.conversation-history', (el) => el.getAttribute('aria-hidden'))
         assert.equal(hiddenHistory, 'true', `${prefix}：≤640px 对话历史栏默认应隐藏`)
 
-        // 打开页内对话历史抽屉再关闭
+        // 打开页内对话历史抽屉再关闭（校验抽屉内重命名/删除与列表触控达标）
         await clickButtonByLabel('打开对话历史')
         await page.waitForSelector('.conversation-history--drawer-open')
         await pause(250)
         await assertNoHorizontalScroll(`${prefix} 对话历史抽屉`)
+        if (tier.width <= 1024) {
+          const drawerSmall = await smallTouchTargets()
+          assert.deepEqual(drawerSmall, [], `${prefix} 对话历史抽屉内不达 44×44 的元素：${drawerSmall.join(' | ')}`)
+        }
+        await page.screenshot({ path: path.join(artifacts, `${prefix}-00a-history-drawer.png`), fullPage: false })
         await clickButtonByLabel('关闭对话历史')
         await pause(250)
       } else {
@@ -688,6 +702,77 @@ try {
       } finally {
         await page.keyboard.press('Escape')
         await pause(150)
+      }
+    })
+
+    await check(`${prefix} 个人模型设置弹窗：不越界、无横向滚动、触控达标`, async () => {
+      try {
+        await clickButtonByLabel('账号与设置')
+        await page.waitForSelector('.app-user-popover')
+        await page.evaluate(() => {
+          const item = [...document.querySelectorAll('.app-user-popover [role="menuitem"]')].find(
+            (el) => (el.textContent || '').trim() === '设置'
+          )
+          item?.click()
+        })
+        await page.waitForSelector('[aria-label="个人模型设置"]')
+        await pause(150)
+        await assertNoHorizontalScroll(`${prefix} 个人模型设置弹窗`)
+
+        const modalRect = await page.$eval('[aria-label="个人模型设置"]', (el) => {
+          const r = el.getBoundingClientRect()
+          return { left: r.left, right: r.right, width: r.width }
+        })
+        assert.ok(
+          modalRect.left >= -1 && modalRect.right <= tier.width + 1,
+          `个人模型弹窗越界：${JSON.stringify(modalRect)}`
+        )
+
+        if (tier.width <= 1024) {
+          const small = await smallTouchTargets()
+          assert.deepEqual(small, [], `${prefix} 个人模型弹窗内不达 44×44 的元素：${small.join(' | ')}`)
+        }
+
+        if (tier.width === 390 || tier.width === 1440) {
+          await page.screenshot({
+            path: path.join(artifacts, `${prefix}-00j-model-settings-light.png`),
+            fullPage: false
+          })
+        }
+        if (tier.width === 1440) {
+          await clickButtonByText('取消')
+          await page.waitForFunction(() => !document.querySelector('[aria-label="个人模型设置"]'))
+          await clickButtonByLabel('账号与设置')
+          await page.waitForSelector('.app-user-popover')
+          await clickElement('.app-user-popover [role="switch"][aria-label="深色模式"]')
+          await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
+          await page.evaluate(() => {
+            const item = [...document.querySelectorAll('.app-user-popover [role="menuitem"]')].find(
+              (el) => (el.textContent || '').trim() === '设置'
+            )
+            item?.click()
+          })
+          await page.waitForSelector('[aria-label="个人模型设置"]')
+          await pause(150)
+          await page.screenshot({
+            path: path.join(artifacts, `${prefix}-00k-model-settings-dark.png`),
+            fullPage: false
+          })
+          await clickButtonByText('取消')
+          await page.waitForFunction(() => !document.querySelector('[aria-label="个人模型设置"]'))
+          await clickButtonByLabel('账号与设置')
+          await page.waitForSelector('.app-user-popover')
+          await clickElement('.app-user-popover [role="switch"][aria-label="深色模式"]')
+          await page.waitForFunction(() => !document.documentElement.classList.contains('dark'))
+          await page.keyboard.press('Escape')
+          await pause(100)
+        } else {
+          await clickButtonByText('取消')
+          await page.waitForFunction(() => !document.querySelector('[aria-label="个人模型设置"]'))
+        }
+      } finally {
+        await page.keyboard.press('Escape')
+        await pause(100)
       }
     })
 

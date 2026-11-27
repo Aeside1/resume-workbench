@@ -1,11 +1,71 @@
-import type {
-  ConfirmationCardPayload,
-  ContextRefItem,
-  ConversationDetailView,
-  ConversationEventType,
-  ConversationStatus,
-  DecisionConflict
+import {
+  ApiError,
+  type ConfirmationCardPayload,
+  type ContextRefItem,
+  type ConversationDetailView,
+  type ConversationEventType,
+  type ConversationStatus,
+  type ConversationSummaryView,
+  type DecisionConflict
 } from '../../api'
+
+export function sanitizeSensitiveErrorText(raw: string): string {
+  return raw
+    .replace(/\b(sk-[A-Za-z0-9_-]{8,})\b/g, '[已脱敏密钥]')
+    .replace(/\b(Bearer\s+)[A-Za-z0-9._-]{8,}/gi, '$1[已脱敏令牌]')
+}
+
+export function formatConversationError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    const clean = sanitizeSensitiveErrorText(err.message || fallback)
+    if (err.status === 401 || err.status === 403) {
+      if (/key|token|auth|api|模型|鉴权|密钥/i.test(clean)) {
+        return '模型或接口鉴权失败（401/403），请检查右上角「设置」中的个人模型配置或恢复系统默认模型。'
+      }
+      return clean
+    }
+    if (err.status === 408 || err.status === 504) {
+      return '模型响应超时，请检查个人模型 Base URL 与网络连通性后重试。'
+    }
+    return clean || fallback
+  }
+  if (err instanceof Error) {
+    const msg = sanitizeSensitiveErrorText(err.message || fallback)
+    if (/timeout|timed out|abort/i.test(msg)) {
+      return '请求超时或连接中断，请检查网络及模型服务地址后重试。'
+    }
+    return msg
+  }
+  return fallback
+}
+
+export function sortConversationsByUpdatedDesc(
+  list: ConversationSummaryView[]
+): ConversationSummaryView[] {
+  return [...list].sort((a, b) => {
+    const ta = Date.parse(a.updated_at || a.created_at || '') || 0
+    const tb = Date.parse(b.updated_at || b.created_at || '') || 0
+    if (tb !== ta) return tb - ta
+    return b.id - a.id
+  })
+}
+
+export function formatConversationTimestamp(iso: string): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const now = new Date()
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  if (sameDay) return `${hh}:${mm}`
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${m}-${d} ${hh}:${mm}`
+}
 
 export type ToolStepItem = {
   toolCallId: string
@@ -293,11 +353,15 @@ export function applyConversationEvent(
 
   if (eventType === 'error') {
     const hasPendingCards = Boolean(payload.has_pending_cards) || (!current.settled && current.cards.length > 0)
+    const rawMsg =
+      typeof payload.message === 'string'
+        ? sanitizeSensitiveErrorText(payload.message)
+        : '本轮对话执行异常，请稍后重试'
     nextTurns[index] = {
       ...current,
       error: {
         code: typeof payload.code === 'string' ? payload.code : undefined,
-        message: typeof payload.message === 'string' ? payload.message : '本轮对话执行异常，请稍后重试'
+        message: rawMsg
       }
     }
     return {

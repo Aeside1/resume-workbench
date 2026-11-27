@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Card, CloseIcon, Input } from '@heroui/react'
+import { Button, Card, CloseIcon } from '@heroui/react'
 import {
   AlertCircle,
   Briefcase,
@@ -9,7 +9,6 @@ import {
   History,
   LogIn,
   MessageSquare,
-  MessageSquarePlus,
   Sparkles
 } from 'lucide-react'
 import {
@@ -23,20 +22,41 @@ import { isGuestSession, type Session } from '../../session'
 import { ConfirmCardBody, SafeMarkdown } from './ConfirmCardBody'
 import { ConfirmCardDeck } from './ConfirmCardDeck'
 import { ConversationComposer } from './ConversationComposer'
+import { ConversationHistorySidebar } from './ConversationHistorySidebar'
 import {
   applyConversationEvent,
   applySettledTurn,
   applyTurnConflicts,
   createEmptyConversationState,
   deriveConversationContextTags,
+  formatConversationError,
   hydrateConversationState,
   type ConversationTurnState,
   type ConversationViewState,
   type ExperienceContextGroupNode,
   type ToolStepItem
 } from './conversationState'
+import { readRuntimeModelConfigPayload } from './modelSettings'
 
 const COMPACT_MEDIA_QUERY = '(max-width: 640px)'
+const ACTIVE_CONVERSATION_STORAGE_KEY = 'resume-active-conversation-id'
+
+function readStoredConversationId(): number | null {
+  if (typeof window === 'undefined' || !window.sessionStorage) return null
+  const raw = window.sessionStorage.getItem(ACTIVE_CONVERSATION_STORAGE_KEY)
+  if (!raw) return null
+  const parsed = Number(raw)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+}
+
+function writeStoredConversationId(id: number | null): void {
+  if (typeof window === 'undefined' || !window.sessionStorage) return
+  if (id === null) {
+    window.sessionStorage.removeItem(ACTIVE_CONVERSATION_STORAGE_KEY)
+    return
+  }
+  window.sessionStorage.setItem(ACTIVE_CONVERSATION_STORAGE_KEY, String(id))
+}
 
 function useCompactMediaQuery(): boolean {
   const read = () => (typeof window === 'undefined' ? false : window.matchMedia(COMPACT_MEDIA_QUERY).matches)
@@ -213,6 +233,7 @@ export function ConversationWorkspace({
   const isHistoryPanelOpen = isCompact && isHistoryOpen
 
   const [historyList, setHistoryList] = useState<ConversationSummaryView[]>([])
+  const [historyQuery, setHistoryQuery] = useState('')
   const [conversation, setConversation] = useState<ConversationViewState>(createEmptyConversationState)
   const [inputValue, setInputValue] = useState('')
   const [selectedContextRefs, setSelectedContextRefs] = useState<ContextRefItem[]>([])
@@ -226,13 +247,19 @@ export function ConversationWorkspace({
 
   const streamAbortRef = useRef<AbortController | null>(null)
   const lastSeqRef = useRef(0)
+  const historyQueryRef = useRef('')
   const experienceLoadedRef = useRef(false)
+  const restoredSessionRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null)
 
   useEffect(() => {
     lastSeqRef.current = conversation.lastSeq
   }, [conversation.lastSeq])
+
+  useEffect(() => {
+    historyQueryRef.current = historyQuery
+  }, [historyQuery])
 
   useEffect(() => {
     if (!isCompact) setIsHistoryOpen(false)
@@ -255,14 +282,21 @@ export function ConversationWorkspace({
 
   useEffect(() => () => abortActiveStream(), [abortActiveStream])
 
-  const refreshHistoryList = useCallback(() => {
-    if (isGuest) return
-    Promise.resolve(api.conversations(session.token))
-      .then((list) => {
-        if (Array.isArray(list)) setHistoryList(list)
-      })
-      .catch(() => {})
-  }, [isGuest, session.token])
+  const refreshHistoryList = useCallback(
+    (overrideQuery?: string) => {
+      if (isGuest) return
+      const activeQuery = (overrideQuery !== undefined ? overrideQuery : historyQueryRef.current).trim()
+      const req = activeQuery
+        ? api.conversations(session.token, activeQuery)
+        : api.conversations(session.token)
+      Promise.resolve(req)
+        .then((list) => {
+          if (Array.isArray(list)) setHistoryList(list)
+        })
+        .catch(() => {})
+    },
+    [isGuest, session.token]
+  )
 
   const loadExperienceTree = useCallback(async () => {
     if (isGuest) return
@@ -303,9 +337,21 @@ export function ConversationWorkspace({
   }, [experienceLoading, loadExperienceTree])
 
   useEffect(() => {
-    refreshHistoryList()
+    if (isGuest) return
+    const q = historyQuery.trim()
+    if (!q) {
+      refreshHistoryList('')
+      return
+    }
+    const timer = window.setTimeout(() => {
+      refreshHistoryList(q)
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [historyQuery, isGuest, refreshHistoryList])
+
+  useEffect(() => {
     void loadExperienceTree()
-  }, [loadExperienceTree, refreshHistoryList])
+  }, [loadExperienceTree])
 
   const startStream = useCallback(
     async (conversationId: number, afterSeq: number) => {
@@ -322,6 +368,9 @@ export function ConversationWorkspace({
             setConversation((prev) =>
               applyConversationEvent(prev, frame.seq, frame.event_type, frame.data)
             )
+            if (frame.event_type === 'turn_end') {
+              refreshHistoryList()
+            }
           }
         })
       } catch (err) {
@@ -331,7 +380,7 @@ export function ConversationWorkspace({
             ? { ...prev, status: 'error', activeTurnId: null }
             : prev
         )
-        setGlobalError(err instanceof Error ? err.message : '对话事件流连接中断，请重试')
+        setGlobalError(formatConversationError(err, '对话事件流连接中断，请重试'))
       } finally {
         if (streamAbortRef.current === controller) {
           streamAbortRef.current = null
@@ -349,32 +398,81 @@ export function ConversationWorkspace({
     el.scrollTop = el.scrollHeight
   }, [conversation.turns])
 
-  const handleNewConversation = () => {
+  const handleNewConversation = useCallback(() => {
     abortActiveStream()
     setConversation(createEmptyConversationState())
     setSelectedContextRefs([])
     setTurnSubmitErrors({})
     setGlobalError(null)
+    if (!isGuest) writeStoredConversationId(null)
     closeHistory()
-  }
+  }, [abortActiveStream, closeHistory, isGuest])
 
-  const handleSelectConversation = async (id: number) => {
-    abortActiveStream()
-    setGlobalError(null)
-    setSelectedContextRefs([])
-    setTurnSubmitErrors({})
-    closeHistory()
-    try {
-      const detail = await api.conversation(session.token, id)
-      const hydrated = hydrateConversationState(detail)
-      setConversation(hydrated)
-      if (detail.status === 'running') {
-        void startStream(detail.id, hydrated.lastSeq)
+  const handleSelectConversation = useCallback(
+    async (id: number, options?: { silentMissing?: boolean }) => {
+      abortActiveStream()
+      setGlobalError(null)
+      setSelectedContextRefs([])
+      setTurnSubmitErrors({})
+      closeHistory()
+      try {
+        const detail = await api.conversation(session.token, id)
+        const hydrated = hydrateConversationState(detail)
+        setConversation(hydrated)
+        if (!isGuest) writeStoredConversationId(detail.id)
+        if (detail.status === 'running') {
+          void startStream(detail.id, hydrated.lastSeq)
+        }
+      } catch (err) {
+        if (options?.silentMissing && err instanceof ApiError && err.status === 404) {
+          if (!isGuest) writeStoredConversationId(null)
+          return
+        }
+        setGlobalError(formatConversationError(err, '加载对话详情失败'))
       }
-    } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : '加载对话详情失败')
+    },
+    [abortActiveStream, closeHistory, isGuest, session.token, startStream]
+  )
+
+  // 从其他顶栏页签切回或页面刷新后自动恢复上次对话状态（游客态严格不读写存储）
+  useEffect(() => {
+    if (isGuest || restoredSessionRef.current) return
+    restoredSessionRef.current = true
+    const storedId = readStoredConversationId()
+    if (storedId !== null) {
+      void handleSelectConversation(storedId, { silentMissing: true })
     }
-  }
+  }, [handleSelectConversation, isGuest])
+
+  const handleRenameConversation = useCallback(
+    async (id: number, newTitle: string) => {
+      const updated = await api.renameConversation(session.token, id, newTitle)
+      setHistoryList((prev) =>
+        prev.map((item) => (item.id === id ? updated : item))
+      )
+      setConversation((prev) =>
+        prev.conversationId === id ? { ...prev, title: updated.title } : prev
+      )
+    },
+    [session.token]
+  )
+
+  const handleDeleteConversation = useCallback(
+    async (id: number) => {
+      try {
+        await api.deleteConversation(session.token, id)
+        setHistoryList((prev) => prev.filter((item) => item.id !== id))
+        if (conversation.conversationId === id) {
+          handleNewConversation()
+        } else if (!isGuest && readStoredConversationId() === id) {
+          writeStoredConversationId(null)
+        }
+      } catch (err) {
+        setGlobalError(formatConversationError(err, '删除对话失败，请稍后重试'))
+      }
+    },
+    [conversation.conversationId, handleNewConversation, isGuest, session.token]
+  )
 
   const handleSelectContextRef = useCallback((ref: ContextRefItem) => {
     setSelectedContextRefs((prev) => {
@@ -418,6 +516,7 @@ export function ConversationWorkspace({
     if (!trimmed || inputLocked) return
 
     const refsSnapshot = [...selectedContextRefs]
+    const modelConfig = readRuntimeModelConfigPayload()
     setGlobalError(null)
     setIsSending(true)
     setInputValue('')
@@ -428,6 +527,7 @@ export function ConversationWorkspace({
       if (targetConversationId === null) {
         const created = await api.createConversation(session.token)
         targetConversationId = created.id
+        if (!isGuest) writeStoredConversationId(created.id)
         setConversation((prev) => ({
           ...prev,
           conversationId: created.id,
@@ -437,7 +537,8 @@ export function ConversationWorkspace({
 
       const sent = await api.sendConversationMessage(session.token, targetConversationId, {
         content: trimmed,
-        ...(refsSnapshot.length > 0 ? { context_refs: refsSnapshot } : {})
+        ...(refsSnapshot.length > 0 ? { context_refs: refsSnapshot } : {}),
+        ...(modelConfig ? { model_config: modelConfig } : {})
       })
 
       setConversation((prev) =>
@@ -454,7 +555,7 @@ export function ConversationWorkspace({
     } catch (err) {
       setInputValue(trimmed)
       setSelectedContextRefs(refsSnapshot)
-      setGlobalError(err instanceof Error ? err.message : '发送消息失败，请稍后重试')
+      setGlobalError(formatConversationError(err, '发送消息失败，请稍后重试'))
     } finally {
       setIsSending(false)
     }
@@ -463,6 +564,7 @@ export function ConversationWorkspace({
   const handleSubmitDecisions = async (turnId: string, decisions: CardDecisionItem[]) => {
     if (conversation.conversationId === null) return
     const conversationId = conversation.conversationId
+    const modelConfig = readRuntimeModelConfigPayload()
     setSubmittingTurnId(turnId)
     setTurnSubmitErrors((prev) => {
       const next = { ...prev }
@@ -472,7 +574,8 @@ export function ConversationWorkspace({
 
     try {
       const res = await api.submitTurnDecisions(session.token, conversationId, turnId, {
-        decisions
+        decisions,
+        ...(modelConfig ? { model_config: modelConfig } : {})
       })
       setConversation((prev) =>
         applySettledTurn(prev, turnId, res.cards, res.auto_continued, res.next_turn_id)
@@ -493,7 +596,7 @@ export function ConversationWorkspace({
       }
       setTurnSubmitErrors((prev) => ({
         ...prev,
-        [turnId]: err instanceof Error ? err.message : '提交决定失败，请调整后重试'
+        [turnId]: formatConversationError(err, '提交决定失败，请调整后重试')
       }))
     } finally {
       setSubmittingTurnId(null)
@@ -590,73 +693,19 @@ export function ConversationWorkspace({
         />
       )}
 
-      <aside
-        id="conversation-history-panel"
-        aria-label="对话历史"
-        aria-hidden={isCompact && !isHistoryPanelOpen ? true : undefined}
-        inert={isCompact && !isHistoryPanelOpen ? true : undefined}
-        className={[
-          'conversation-history',
-          isCompact ? 'conversation-history--drawer' : '',
-          isHistoryPanelOpen ? 'conversation-history--drawer-open' : ''
-        ]
-          .filter(Boolean)
-          .join(' ')}
-      >
-        <div className="conversation-history-header">
-          <Button
-            variant="secondary"
-            fullWidth
-            onPress={handleNewConversation}
-          >
-            <MessageSquarePlus size={16} aria-hidden="true" />
-            <span>新对话</span>
-          </Button>
-          {isCompact && (
-            <Button
-              isIconOnly
-              size="sm"
-              variant="ghost"
-              aria-label="关闭对话历史"
-              onPress={closeHistory}
-            >
-              <CloseIcon width={16} height={16} aria-hidden="true" />
-            </Button>
-          )}
-        </div>
-
-        <div className="conversation-history-search">
-          <Input aria-label="搜索对话" placeholder="搜索对话" fullWidth disabled />
-        </div>
-
-        <div className="conversation-history-list" role="region" aria-label="历史对话列表">
-          {historyList.length === 0 ? (
-            <div className="conversation-history-empty">
-              <MessageSquare size={20} aria-hidden="true" />
-              <p className="conversation-history-empty-title">暂无历史对话</p>
-              <p className="conversation-history-empty-copy">
-                发送第一条消息后，对话将自动保存于此。
-              </p>
-            </div>
-          ) : (
-            historyList.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={[
-                  'conversation-history-item',
-                  conversation.conversationId === item.id ? 'is-active' : ''
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                onClick={() => void handleSelectConversation(item.id)}
-              >
-                <span className="conversation-history-item-title">{item.title}</span>
-              </button>
-            ))
-          )}
-        </div>
-      </aside>
+      <ConversationHistorySidebar
+        isCompact={isCompact}
+        isOpen={isHistoryPanelOpen}
+        historyList={historyList}
+        activeConversationId={conversation.conversationId}
+        searchQuery={historyQuery}
+        onSearchQueryChange={setHistoryQuery}
+        onClose={closeHistory}
+        onNewConversation={handleNewConversation}
+        onSelectConversation={handleSelectConversation}
+        onRenameConversation={handleRenameConversation}
+        onDeleteConversation={handleDeleteConversation}
+      />
 
       <section className="conversation-main" aria-label="主对话区">
         {isCompact && (

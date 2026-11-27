@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api, type ConfirmationCardPayload } from '../../api'
 import type { Session } from '../../session'
+import { savePersonalModelConfig } from './modelSettings'
 import { ConversationWorkspace } from './ConversationWorkspace'
 
 vi.mock('../../api', async () => {
@@ -41,6 +42,8 @@ function makeHighlightCard(id: string, label: string, content: string): Confirma
 }
 
 beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
   vi.resetAllMocks()
   mocked.conversations.mockResolvedValue([])
 })
@@ -691,5 +694,325 @@ describe('ConversationWorkspace 分层续流、@ 引用经历与 / 快捷任务�
       })
     )
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传（T7）', () => {
+  it('历史列表按 updated_at 倒序展示并支持关键词搜索，重命名与删除按钮物理隔离不误切对话', async () => {
+    const convOld = {
+      id: 1,
+      title: '支付对账重构讨论',
+      title_locked: true,
+      status: 'awaiting_decision' as const,
+      active_turn_id: 'turn_1',
+      has_pending_cards: true,
+      total_requests: 1,
+      total_tool_calls: 1,
+      total_input_tokens: 10,
+      total_output_tokens: 10,
+      created_at: '2026-01-01T08:00:00Z',
+      updated_at: '2026-01-01T09:00:00Z'
+    }
+    const convNew = {
+      id: 2,
+      title: '前端性能优化整理',
+      title_locked: false,
+      status: 'idle' as const,
+      active_turn_id: null,
+      has_pending_cards: false,
+      total_requests: 1,
+      total_tool_calls: 1,
+      total_input_tokens: 10,
+      total_output_tokens: 10,
+      created_at: '2026-01-02T08:00:00Z',
+      updated_at: '2026-01-02T10:30:00Z'
+    }
+
+    mocked.conversations.mockImplementation(async (_token, q) => {
+      if (q === '支付') return [convOld]
+      return [convOld, convNew]
+    })
+    mocked.renameConversation.mockResolvedValue({
+      ...convOld,
+      title: '支付引擎重写',
+      title_locked: true,
+      updated_at: '2026-01-03T12:00:00Z'
+    })
+    mocked.deleteConversation.mockResolvedValue(undefined)
+    mocked.conversation.mockResolvedValue({
+      ...convOld,
+      title: '支付引擎重写',
+      events: [
+        {
+          id: 1,
+          seq: 1,
+          turn_id: 'turn_1',
+          event_type: 'user_message',
+          payload: { turn_id: 'turn_1', content: '整理支付对账', context_refs: [] },
+          created_at: ''
+        }
+      ],
+      turns: []
+    })
+
+    render(<ConversationWorkspace session={mockSession} />)
+
+    const listRegion = await screen.findByRole('region', { name: '历史对话列表' })
+    await waitFor(() => expect(within(listRegion).getByText('前端性能优化整理')).toBeInTheDocument())
+    expect(within(listRegion).getByText('待确认')).toBeInTheDocument()
+
+    // 验证按 updated_at 倒序：convNew 在 convOld 之前
+    const buttons = within(listRegion)
+      .getAllByRole('button')
+      .filter((btn) => btn.classList.contains('conversation-history-item'))
+    expect(buttons[0]).toHaveTextContent('前端性能优化整理')
+    expect(buttons[1]).toHaveTextContent('支付对账重构讨论')
+
+    // 搜索过滤与清空恢复
+    const searchInput = screen.getByLabelText('搜索对话')
+    fireEvent.change(searchInput, { target: { value: '支付' } })
+    await waitFor(() =>
+      expect(mocked.conversations).toHaveBeenCalledWith('user-token', '支付')
+    )
+    await waitFor(() =>
+      expect(within(listRegion).queryByText('前端性能优化整理')).not.toBeInTheDocument()
+    )
+    fireEvent.click(screen.getByRole('button', { name: '清空搜索' }))
+    await waitFor(() =>
+      expect(within(listRegion).getByText('前端性能优化整理')).toBeInTheDocument()
+    )
+
+    // 点击重命名按钮不触发 api.conversation 切换对话
+    fireEvent.click(screen.getByRole('button', { name: '重命名对话 支付对账重构讨论' }))
+    expect(mocked.conversation).not.toHaveBeenCalled()
+
+    const titleInput = screen.getByLabelText('编辑对话标题')
+    fireEvent.change(titleInput, { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存对话标题' }))
+    expect(within(listRegion).getByRole('alert')).toHaveTextContent('对话标题不能为空')
+
+    fireEvent.change(titleInput, { target: { value: '支付引擎重写' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存对话标题' }))
+
+    await waitFor(() =>
+      expect(mocked.renameConversation).toHaveBeenCalledWith('user-token', 1, '支付引擎重写')
+    )
+    expect(within(listRegion).getByText('支付引擎重写')).toBeInTheDocument()
+
+    // 切换打开该对话，然后点击删除按钮（依然防冒泡），二次确认删除后回到空白新对话
+    fireEvent.click(within(listRegion).getByText('支付引擎重写'))
+    await waitFor(() => expect(screen.getByText('整理支付对账')).toBeInTheDocument())
+
+    mocked.conversation.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: '删除对话 支付引擎重写' }))
+    expect(mocked.conversation).not.toHaveBeenCalled()
+
+    const deleteDialog = await screen.findByRole('dialog', { name: '确认删除对话' })
+    fireEvent.click(within(deleteDialog).getByRole('button', { name: '确认删除' }))
+
+    await waitFor(() => expect(mocked.deleteConversation).toHaveBeenCalledWith('user-token', 1))
+    expect(await screen.findByRole('heading', { name: '对话即控制台' })).toBeInTheDocument()
+    expect(within(listRegion).queryByText('支付引擎重写')).not.toBeInTheDocument()
+  })
+
+  it('切换历史对话与刷新记忆后完整回放已结算摘要、未决阻塞态与运行中续流', async () => {
+    const settledCard: ConfirmationCardPayload = {
+      ...makeHighlightCard('c_done', '技术深度版', '初稿亮点'),
+      turn_id: 'turn_1',
+      status: 'feedback',
+      decision: 'feedback',
+      feedback: '请更突出性能提升指标'
+    }
+    const pendingCard: ConfirmationCardPayload = {
+      ...makeHighlightCard('c_pending', '结果导向版', 'P99 延迟从 800ms 降至 120ms'),
+      turn_id: 'turn_2',
+      status: 'pending'
+    }
+
+    sessionStorage.setItem('resume-active-conversation-id', '42')
+    mocked.conversations.mockResolvedValue([
+      {
+        id: 42,
+        title: '高并发接口优化',
+        title_locked: false,
+        status: 'awaiting_decision',
+        active_turn_id: 'turn_2',
+        has_pending_cards: true,
+        total_requests: 2,
+        total_tool_calls: 2,
+        total_input_tokens: 20,
+        total_output_tokens: 30,
+        created_at: '',
+        updated_at: ''
+      }
+    ])
+    mocked.conversation.mockResolvedValue({
+      id: 42,
+      title: '高并发接口优化',
+      title_locked: false,
+      status: 'awaiting_decision',
+      active_turn_id: 'turn_2',
+      has_pending_cards: true,
+      total_requests: 2,
+      total_tool_calls: 2,
+      total_input_tokens: 20,
+      total_output_tokens: 30,
+      created_at: '',
+      updated_at: '',
+      events: [
+        {
+          id: 1,
+          seq: 1,
+          turn_id: 'turn_1',
+          event_type: 'user_message',
+          payload: { turn_id: 'turn_1', content: '优化了接口', context_refs: [] },
+          created_at: ''
+        },
+        {
+          id: 2,
+          seq: 2,
+          turn_id: 'turn_1',
+          event_type: 'proposal',
+          payload: settledCard as unknown as Record<string, unknown>,
+          created_at: ''
+        },
+        {
+          id: 3,
+          seq: 3,
+          turn_id: 'turn_1',
+          event_type: 'turn_decisions',
+          payload: { turn_id: 'turn_1', cards: [settledCard], auto_continued: true, next_turn_id: 'turn_2' },
+          created_at: ''
+        },
+        {
+          id: 4,
+          seq: 4,
+          turn_id: 'turn_2',
+          event_type: 'text_delta',
+          payload: { turn_id: 'turn_2', delta: '已按你的意见重拟一版结果导向亮点。' },
+          created_at: ''
+        },
+        {
+          id: 5,
+          seq: 5,
+          turn_id: 'turn_2',
+          event_type: 'proposal',
+          payload: pendingCard as unknown as Record<string, unknown>,
+          created_at: ''
+        }
+      ],
+      turns: [
+        { turn_id: 'turn_1', settled: true, cards: [settledCard] },
+        { turn_id: 'turn_2', settled: false, cards: [pendingCard] }
+      ]
+    })
+
+    render(<ConversationWorkspace session={mockSession} />)
+
+    await waitFor(() =>
+      expect(mocked.conversation).toHaveBeenCalledWith('user-token', 42)
+    )
+    expect(await screen.findByText('已按你的意见重拟一版结果导向亮点。')).toBeInTheDocument()
+
+    // 第 1 轮已结算卡片默认收起为摘要行，点击展开回看修改意见
+    const summaryBtn = screen.getByRole('button', { name: /已反馈修改意见 · 支付对账自动化 · 技术深度版/ })
+    fireEvent.click(summaryBtn)
+    expect(screen.getByText('请更突出性能提升指标')).toBeInTheDocument()
+
+    // 第 2 轮待确认卡片使主输入保持禁用，用户可继续完成决策
+    expect(screen.getByLabelText('输入消息')).toBeDisabled()
+    expect(screen.getByText('P99 延迟从 800ms 降至 120ms')).toBeInTheDocument()
+  })
+
+  it('保存个人模型配置后在发消息与 submitTurnDecisions 两处均透传 model_config，401 鉴权失败给出安全可读提示', async () => {
+    savePersonalModelConfig({
+      baseUrl: 'https://custom-llm.example/v1',
+      apiKey: 'sk-sensitive-token-xyz123456',
+      modelName: 'gpt-4o-mini'
+    })
+
+    const card = makeHighlightCard('c_model', '技术深度版', '支持 6 种渠道核对')
+    mocked.createConversation.mockResolvedValue({
+      id: 95,
+      title: '新对话',
+      title_locked: false,
+      status: 'idle',
+      active_turn_id: null,
+      has_pending_cards: false,
+      total_requests: 0,
+      total_tool_calls: 0,
+      total_input_tokens: 0,
+      total_output_tokens: 0,
+      created_at: '',
+      updated_at: '',
+      events: [],
+      turns: []
+    })
+    mocked.sendConversationMessage
+      .mockRejectedValueOnce(new ApiError('模型鉴权失败 sk-sensitive-token-xyz123456', 401))
+      .mockResolvedValueOnce({
+        conversation_id: 95,
+        turn_id: 'turn_1',
+        user_message_seq: 1,
+        status: 'running'
+      })
+    mocked.streamConversationEvents.mockImplementation(async (_token, _id, options) => {
+      options.onEvent({ seq: 2, event_type: 'proposal', data: { ...card } })
+      options.onEvent({
+        seq: 3,
+        event_type: 'turn_end',
+        data: { turn_id: 'turn_1', has_pending_cards: true, card_count: 1, output: '' }
+      })
+    })
+    mocked.submitTurnDecisions.mockResolvedValue({
+      conversation_id: 95,
+      turn_id: 'turn_1',
+      status: 'running',
+      cards: [{ ...card, status: 'feedback', decision: 'feedback', feedback: '精简一点' }],
+      auto_continued: true,
+      next_turn_id: 'turn_2'
+    })
+
+    render(<ConversationWorkspace session={mockSession} />)
+
+    fireEvent.change(screen.getByLabelText('输入消息'), { target: { value: '梳理支付对账' } })
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }))
+
+    // 401 模型鉴权错误提示可读且绝不泄露敏感 API Key
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('模型或接口鉴权失败（401/403）')
+    expect(alert.textContent).not.toContain('sk-sensitive-token-xyz123456')
+
+    // 重试发送，验证 model_config 透传至 sendConversationMessage 与 submitTurnDecisions
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }))
+    await waitFor(() =>
+      expect(mocked.sendConversationMessage).toHaveBeenLastCalledWith('user-token', 95, {
+        content: '梳理支付对账',
+        model_config: {
+          provider: 'openai-compatible',
+          base_url: 'https://custom-llm.example/v1',
+          api_key: 'sk-sensitive-token-xyz123456',
+          model: 'gpt-4o-mini'
+        }
+      })
+    )
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '反馈' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: '反馈' }))
+    fireEvent.change(screen.getByLabelText('对这张卡片的反馈'), { target: { value: '精简一点' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存反馈' }))
+    fireEvent.click(screen.getByRole('button', { name: '提交本轮决定' }))
+
+    await waitFor(() =>
+      expect(mocked.submitTurnDecisions).toHaveBeenCalledWith('user-token', 95, 'turn_1', {
+        decisions: [{ card_id: 'c_model', decision: 'feedback', feedback: '精简一点' }],
+        model_config: {
+          provider: 'openai-compatible',
+          base_url: 'https://custom-llm.example/v1',
+          api_key: 'sk-sensitive-token-xyz123456',
+          model: 'gpt-4o-mini'
+        }
+      })
+    )
   })
 })
