@@ -168,3 +168,40 @@ class TurnDecisionsResponse(BaseModel):
     cards: list[ConfirmationCardPayload] = Field(default_factory=list)
     auto_continued: bool
     next_turn_id: str | None = None
+
+
+class SystemModelDefaultsView(BaseModel):
+    """系统默认模型脱敏状态视图，绝不暴露服务端密钥或接口地址。"""
+
+    provider: str
+    model: str
+    configured: bool
+
+
+class FetchModelsRequest(BaseModel):
+    """拉取自定义 OpenAI 兼容端点可用模型列表请求体，仅当次请求内存使用。"""
+
+    base_url: str = Field(min_length=1, max_length=512)
+    api_key: str = Field(min_length=1, max_length=512, repr=False)
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_http_url(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not (cleaned.startswith("http://") or cleaned.startswith("https://")) or len(cleaned.split("://", 1)[1]) == 0:
+            raise ValueError("接口地址必须为合法的 http:// 或 https:// URL")
+        return cleaned
+
+    @field_validator("api_key")
+    @classmethod
+    def trim_api_key(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("API Key 不能为空")
+        return cleaned
+
+
+class FetchModelsResponse(BaseModel):
+    """自定义模型列表拉取响应体。"""
+
+    models: list[str] = Field(default_factory=list)

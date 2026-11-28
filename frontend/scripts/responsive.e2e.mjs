@@ -433,6 +433,12 @@ page.on('request', async (request) => {
   if (p === '/api/resume-plans/1/archives') return json(planArchives)
   if (p === '/api/resume-plans/1/candidates') return json({ experience_groups: [] })
   if (p === '/api/conversations') return json([conversationSummary])
+  if (p === '/api/conversations/model-defaults' && method === 'GET') {
+    return json({ provider: 'deepseek', model: 'deepseek-v4.1-flash', configured: true })
+  }
+  if (p === '/api/conversations/models' && method === 'POST') {
+    return json({ models: ['gpt-4o-mini', 'deepseek-chat'] })
+  }
   if (p === '/api/conversations/1' && method === 'GET') return json(conversationDetail)
   if (p === '/api/conversations/1/turns/turn_demo/decisions' && method === 'POST') {
     return json({
@@ -826,6 +832,25 @@ try {
         setter?.call(el, '')
         el.dispatchEvent(new Event('input', { bubbles: true }))
       })
+
+      // 检查对话框工具条内「选择对话模型」浮层与「配置 API Key 与模型」跳转
+      await clickElement('.conversation-model-trigger')
+      await page.waitForSelector('[aria-label="选择对话模型"]')
+      await pause(150)
+      await assertNoHorizontalScroll(`${prefix} 对话模型选择器浮层`)
+      if (tier.width <= 1024) {
+        const modelSmall = await smallTouchTargets()
+        assert.deepEqual(modelSmall, [], `${prefix} 模型选择器浮层内不达 44×44 的元素：${modelSmall.join(' | ')}`)
+      }
+      if (tier.width === 390 || tier.width === 1440) {
+        await page.screenshot({ path: path.join(artifacts, `${prefix}-00l-model-picker.png`), fullPage: false })
+      }
+      await clickButtonByText('配置 API Key 与模型')
+      await page.waitForSelector('[aria-label="个人模型设置"]')
+      await pause(120)
+      await assertNoHorizontalScroll(`${prefix} 模型选择器跳转至个人模型设置弹窗`)
+      await clickButtonByText('取消')
+      await page.waitForFunction(() => !document.querySelector('[aria-label="个人模型设置"]'))
     })
 
     await check(`${prefix} 长路径只读确认卡片：不越界、无横向滚动、触控达标`, async () => {

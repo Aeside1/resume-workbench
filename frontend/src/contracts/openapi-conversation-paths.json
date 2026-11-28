@@ -1,6 +1,7 @@
 {
   "DELETE /api/conversations/{conversation_id}": {},
   "GET /api/conversations": {},
+  "GET /api/conversations/model-defaults": {},
   "GET /api/conversations/{conversation_id}": {},
   "GET /api/conversations/{conversation_id}/events": {},
   "PATCH /api/conversations/{conversation_id}": {
@@ -11,6 +12,12 @@
   "POST /api/conversations": {
     "request_fields": [
       "title"
+    ]
+  },
+  "POST /api/conversations/models": {
+    "request_fields": [
+      "api_key",
+      "base_url"
     ]
   },
   "POST /api/conversations/{conversation_id}/messages": {

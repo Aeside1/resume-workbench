@@ -172,6 +172,21 @@ export type StreamConversationOptions = {
   onEvent: (frame: ConversationStreamFrame) => void
 }
 
+export type SystemModelDefaultsView = {
+  provider: string
+  model: string
+  configured: boolean
+}
+
+export type FetchCustomModelsPayload = {
+  base_url: string
+  api_key: string
+}
+
+export type FetchCustomModelsResponse = {
+  models: string[]
+}
+
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 function formatErrorMessage(detail: unknown): string {
@@ -341,6 +356,8 @@ export type Backend = {
   sendConversationMessage(id: number, payload: SendMessagePayload): Promise<SendMessageResponse>
   streamConversationEvents(id: number, options: StreamConversationOptions): Promise<void>
   submitTurnDecisions(id: number, turnId: string, payload: TurnDecisionsPayload): Promise<TurnDecisionsResponse>
+  systemModelDefaults(): Promise<SystemModelDefaultsView>
+  fetchCustomModels(payload: FetchCustomModelsPayload): Promise<FetchCustomModelsResponse>
 }
 
 function httpBackend(token: string): Backend {
@@ -402,6 +419,14 @@ function httpBackend(token: string): Backend {
     submitTurnDecisions: (id, turnId, payload) =>
       request<TurnDecisionsResponse>(
         `/api/conversations/${id}/turns/${encodeURIComponent(turnId)}/decisions`,
+        { method: 'POST', body: JSON.stringify(payload) },
+        token
+      ),
+    systemModelDefaults: () =>
+      request<SystemModelDefaultsView>('/api/conversations/model-defaults', {}, token),
+    fetchCustomModels: (payload) =>
+      request<FetchCustomModelsResponse>(
+        '/api/conversations/models',
         { method: 'POST', body: JSON.stringify(payload) },
         token
       )
@@ -471,5 +496,7 @@ export const api = {
   deleteConversation: (token: string, id: number) => backendFor(token).deleteConversation(id),
   sendConversationMessage: (token: string, id: number, payload: SendMessagePayload) => backendFor(token).sendConversationMessage(id, payload),
   streamConversationEvents: (token: string, id: number, options: StreamConversationOptions) => backendFor(token).streamConversationEvents(id, options),
-  submitTurnDecisions: (token: string, id: number, turnId: string, payload: TurnDecisionsPayload) => backendFor(token).submitTurnDecisions(id, turnId, payload)
+  submitTurnDecisions: (token: string, id: number, turnId: string, payload: TurnDecisionsPayload) => backendFor(token).submitTurnDecisions(id, turnId, payload),
+  systemModelDefaults: (token: string) => backendFor(token).systemModelDefaults(),
+  fetchCustomModels: (token: string, payload: FetchCustomModelsPayload) => backendFor(token).fetchCustomModels(payload)
 }

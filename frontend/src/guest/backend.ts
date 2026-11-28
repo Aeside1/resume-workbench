@@ -76,6 +76,8 @@ export function createGuestBackend(): Backend {
     deleteConversation: conversationLocked,
     sendConversationMessage: conversationLocked,
     streamConversationEvents: conversationLocked,
-    submitTurnDecisions: conversationLocked
+    submitTurnDecisions: conversationLocked,
+    systemModelDefaults: conversationLocked,
+    fetchCustomModels: conversationLocked
   }
 }

@@ -17,12 +17,15 @@ from .conversation_schemas import (
     ConversationDetailView,
     ConversationRename,
     ConversationSummaryView,
+    FetchModelsRequest,
+    FetchModelsResponse,
     SendMessageRequest,
     SendMessageResponse,
+    SystemModelDefaultsView,
     TurnDecisionsRequest,
     TurnDecisionsResponse,
 )
-from .conversation_service import ConversationService
+from .conversation_service import ConversationService, fetch_provider_models, get_system_model_defaults
 from .database import SessionLocal, get_db
 from .dependencies import bearer_token, current_user
 from .models import User
@@ -81,6 +84,22 @@ def create_conversation(
 ):
     """创建一个新的永久保留对话。"""
     return _service(user, db).create_conversation(title=payload.title if payload else None)
+
+
+@router.get("/api/conversations/model-defaults", response_model=SystemModelDefaultsView)
+def get_model_defaults(user: User = Depends(current_user)):
+    """查询系统默认模型配置状态（绝不返回密钥或服务端接口地址）。"""
+    return get_system_model_defaults()
+
+
+@router.post("/api/conversations/models", response_model=FetchModelsResponse)
+async def list_provider_models(
+    payload: FetchModelsRequest,
+    user: User = Depends(current_user),
+):
+    """使用当次请求传入的接口地址与密钥拉取可用模型列表，不做任何持久化或日志记录。"""
+    models = await fetch_provider_models(payload.base_url, payload.api_key)
+    return FetchModelsResponse(models=models)
 
 
 @router.get("/api/conversations/{conversation_id}", response_model=ConversationDetailView)

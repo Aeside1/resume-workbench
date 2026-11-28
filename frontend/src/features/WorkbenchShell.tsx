@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Card, Kbd } from '@heroui/react'
 import {
   ArrowRight,
@@ -10,13 +10,14 @@ import {
   PanelRightClose
 } from 'lucide-react'
 import { motion } from 'framer-motion'
-import type { ExperienceGroup, ResumePlan } from '../api'
+import { api, type ExperienceGroup, type ResumePlan } from '../api'
 import { isGuestSession, type Session } from '../session'
 import { AppShell, type AppNavItem, type AppShellMode } from './AppShell'
 import { FocusTopbar, type FocusBreadcrumbLevel } from './FocusTopbar'
 import { GuestBanner } from './GuestBanner'
 import { WorkAreaHeader } from './WorkAreaHeader'
 import { ConversationWorkspace } from './conversation/ConversationWorkspace'
+import { DEFAULT_SYSTEM_MODEL_NAME } from './conversation/modelSettings'
 import { ModelSettingsModal } from './conversation/ModelSettingsModal'
 import { ExperienceHubPanel } from './hub/ExperienceHubPanel'
 import { GuestPlanGate } from './plans/GuestPlanGate'
@@ -42,6 +43,19 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [isCanvasDirty, setIsCanvasDirty] = useState(false)
   const [isModelSettingsOpen, setIsModelSettingsOpen] = useState(false)
+  const [modelSettingsRevision, setModelSettingsRevision] = useState(0)
+  const [defaultModelName, setDefaultModelName] = useState(DEFAULT_SYSTEM_MODEL_NAME)
+
+  useEffect(() => {
+    if (isGuest) return
+    Promise.resolve(api.systemModelDefaults(session.token))
+      .then((res) => {
+        if (res && typeof res.model === 'string' && res.model.trim()) {
+          setDefaultModelName(res.model.trim())
+        }
+      })
+      .catch(() => {})
+  }, [isGuest, session.token])
   // 展开专注后页头由内容区自己渲染（FocusTopbar，04k）：
   // 工作项实时标题、伴随栏开合、关闭命令（计数下行）均由外壳持有。
   const [zen, setZen] = useState<ZenTopbarState>({ isOpen: false, title: '' })
@@ -139,10 +153,11 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
   }, [isGuest])
 
   const handleModelSettingsSaved = useCallback((usingPersonalModel: boolean) => {
+    setModelSettingsRevision((prev) => prev + 1)
     toast.success(
       usingPersonalModel
         ? '已保存个人模型配置，仅存储在当前浏览器本地'
-        : '已恢复使用系统默认模型（DeepSeek）'
+        : '已切换为系统默认模型（DeepSeek）'
     )
   }, [])
 
@@ -243,6 +258,9 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
               session={session}
               onRequestAuth={onRequestAuth}
               onExploreSamples={isGuest ? () => handleNavClick('experiences') : undefined}
+              modelSettingsRevision={modelSettingsRevision}
+              defaultModelName={defaultModelName}
+              onOpenModelSettings={handleOpenSettings}
             />
           )}
 
@@ -355,6 +373,8 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
       {!isGuest && (
         <ModelSettingsModal
           isOpen={isModelSettingsOpen}
+          token={session.token}
+          defaultModelName={defaultModelName}
           onClose={() => setIsModelSettingsOpen(false)}
           onSaved={handleModelSettingsSaved}
         />

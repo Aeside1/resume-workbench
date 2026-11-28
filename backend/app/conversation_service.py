@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from typing import Any
 
+import httpx
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -16,7 +18,7 @@ from .agent_contracts import (
     RuntimeModelConfig,
     resolve_runtime_model_config,
 )
-from .agent_engine import build_protocol_model, execute_agent_turn, get_engine_config
+from .agent_engine import build_protocol_model, execute_agent_turn, get_engine_config, sanitize_error_text
 from .conversation_repository import ConversationRepository
 from .conversation_schemas import (
     CardDecisionItem,
@@ -28,6 +30,7 @@ from .conversation_schemas import (
     ModelConfigInput,
     SendMessageRequest,
     SendMessageResponse,
+    SystemModelDefaultsView,
     TurnDecisionsRequest,
     TurnDecisionsResponse,
 )
@@ -47,6 +50,81 @@ from .schemas import (
 )
 
 _ACTIVE_TASKS: dict[int, asyncio.Task[Any]] = {}
+logger = logging.getLogger(__name__)
+
+
+def get_system_model_defaults() -> SystemModelDefaultsView:
+    """查询系统默认模型名称与密钥配置状态，绝不暴露密钥或服务地址。"""
+    try:
+        cfg = resolve_runtime_model_config(require_api_key=False)
+    except ModelConfigurationError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return SystemModelDefaultsView(
+        provider=cfg.provider,
+        model=cfg.model,
+        configured=bool(cfg.api_key),
+    )
+
+
+def _extract_upstream_error_message(resp: httpx.Response, api_key: str) -> str:
+    try:
+        payload = resp.json()
+        if isinstance(payload, dict):
+            err = payload.get("error")
+            if isinstance(err, dict) and isinstance(err.get("message"), str):
+                return sanitize_error_text(err["message"].strip(), api_key)[:200]
+            if isinstance(payload.get("message"), str):
+                return sanitize_error_text(payload["message"].strip(), api_key)[:200]
+    except ValueError:
+        pass
+    return sanitize_error_text((resp.text or "").strip(), api_key)[:200] or f"HTTP {resp.status_code}"
+
+
+async def fetch_provider_models(base_url: str, api_key: str) -> list[str]:
+    """临时使用用户提供的接口地址与密钥查询可用模型 ID 列表，不落库不入日志。"""
+    normalized = base_url.strip().rstrip("/")
+    headers = {"Authorization": f"Bearer {api_key}"}
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(f"{normalized}/models", headers=headers)
+            if resp.status_code == 404 and not normalized.endswith("/v1"):
+                resp = await client.get(f"{normalized}/v1/models", headers=headers)
+    except httpx.TimeoutException as exc:
+        logger.warning("Upstream /models request timed out for %s", normalized)
+        raise HTTPException(status_code=502, detail="拉取模型列表超时，请检查接口地址或网络连通性") from exc
+    except httpx.RequestError as exc:
+        safe_err = sanitize_error_text(str(exc), api_key)
+        logger.warning("Upstream /models request error for %s: %s", normalized, safe_err)
+        raise HTTPException(status_code=502, detail=f"连接模型服务失败：{safe_err}") from exc
+
+    if resp.status_code in (401, 403):
+        logger.warning("Upstream /models rejected credentials for %s (HTTP %s)", normalized, resp.status_code)
+        raise HTTPException(status_code=400, detail="API Key 无效或无权访问该模型服务")
+
+    if not resp.is_success:
+        safe_err = _extract_upstream_error_message(resp, api_key)
+        logger.warning("Upstream /models failed for %s (HTTP %s): %s", normalized, resp.status_code, safe_err)
+        raise HTTPException(
+            status_code=502,
+            detail=f"获取模型列表失败（HTTP {resp.status_code}）：{safe_err}",
+        )
+
+    try:
+        body = resp.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="模型服务返回了无效的 JSON 响应") from exc
+
+    items = body.get("data") if isinstance(body, dict) else None
+    if not isinstance(items, list):
+        raise HTTPException(status_code=502, detail="模型服务返回了非预期格式的模型列表")
+
+    model_ids = {
+        item["id"].strip()
+        for item in items
+        if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].strip()
+    }
+    return sorted(model_ids)
 
 
 def _spawn_turn_task(

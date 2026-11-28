@@ -1155,4 +1155,111 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
     expect(composer.style.height).toBe('52px')
     expect(composer.style.overflowY).toBe('hidden')
   })
+
+  it('对话框工具条支持模型选择器在系统默认与个人模型间即时切换，支持「配置 API Key 与模型」跳转弹窗', async () => {
+    const onOpenSettings = vi.fn()
+    mocked.createConversation.mockResolvedValue({
+      id: 120,
+      title: '新对话',
+      title_locked: false,
+      status: 'idle',
+      active_turn_id: null,
+      has_pending_cards: false,
+      total_requests: 0,
+      total_tool_calls: 0,
+      total_input_tokens: 0,
+      total_output_tokens: 0,
+      created_at: '',
+      updated_at: '',
+      events: [],
+      turns: []
+    })
+    mocked.sendConversationMessage.mockResolvedValue({
+      conversation_id: 120,
+      turn_id: 'turn_1',
+      user_message_seq: 1,
+      status: 'running'
+    })
+    mocked.streamConversationEvents.mockImplementation(async (_token, _id, options) => {
+      options.onEvent({
+        seq: 2,
+        event_type: 'turn_end',
+        data: { turn_id: 'turn_1', has_pending_cards: false, card_count: 0, output: '收到' }
+      })
+    })
+
+    // 1. 尚未配置个人模型时打开模型选择器，展示引导与跳转配置按钮
+    const { rerender } = render(
+      <ConversationWorkspace
+        session={mockSession}
+        defaultModelName="deepseek-v4.1-flash"
+        onOpenModelSettings={onOpenSettings}
+      />
+    )
+    const trigger = screen.getByRole('button', { name: '选择对话模型，当前：deepseek-v4.1-flash' })
+    expect(trigger).toHaveTextContent('默认')
+    fireEvent.click(trigger)
+
+    const modelDialog = await screen.findByRole('dialog', { name: '选择对话模型' })
+    expect(within(modelDialog).getByText('DeepSeek · deepseek-v4.1-flash')).toBeInTheDocument()
+    expect(within(modelDialog).getByText('尚未配置个人 API Key')).toBeInTheDocument()
+
+    fireEvent.click(within(modelDialog).getByRole('button', { name: '配置 API Key 与模型' }))
+    expect(onOpenSettings).toHaveBeenCalledTimes(1)
+
+    // 2. 存入个人模型配置并列表多个模型，模型选择器支持选择个人模型或切回默认
+    savePersonalModelConfig({
+      baseUrl: 'https://api.custom.test/v1',
+      apiKey: 'sk-custom-key-001',
+      modelName: 'gpt-4o-mini',
+      mode: 'custom',
+      availableModels: ['gpt-4o-mini', 'gpt-4.1']
+    })
+    rerender(
+      <ConversationWorkspace
+        session={mockSession}
+        modelSettingsRevision={1}
+        defaultModelName="deepseek-v4.1-flash"
+        onOpenModelSettings={onOpenSettings}
+      />
+    )
+
+    const customTrigger = screen.getByRole('button', { name: '选择对话模型，当前：gpt-4o-mini' })
+    expect(customTrigger).toHaveTextContent('个人')
+    fireEvent.click(customTrigger)
+
+    const picker = await screen.findByRole('dialog', { name: '选择对话模型' })
+    fireEvent.click(within(picker).getByRole('option', { name: /gpt-4\.1/ }))
+
+    expect(screen.getByRole('button', { name: '选择对话模型，当前：gpt-4.1' })).toBeInTheDocument()
+
+    // 使用个人模型发送消息携带 model_config
+    fireEvent.change(screen.getByLabelText('输入消息'), { target: { value: '用个人模型测试' } })
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }))
+    await waitFor(() =>
+      expect(mocked.sendConversationMessage).toHaveBeenLastCalledWith('user-token', 120, {
+        content: '用个人模型测试',
+        model_config: {
+          provider: 'openai-compatible',
+          base_url: 'https://api.custom.test/v1',
+          api_key: 'sk-custom-key-001',
+          model: 'gpt-4.1'
+        }
+      })
+    )
+
+    // 切回系统默认后再发送，不附带 model_config（且个人凭证仍保留可切回）
+    fireEvent.click(screen.getByRole('button', { name: '选择对话模型，当前：gpt-4.1' }))
+    const picker2 = await screen.findByRole('dialog', { name: '选择对话模型' })
+    fireEvent.click(within(picker2).getByRole('option', { name: /DeepSeek · deepseek-v4\.1-flash/ }))
+
+    expect(screen.getByRole('button', { name: '选择对话模型，当前：deepseek-v4.1-flash' })).toHaveTextContent('默认')
+    fireEvent.change(screen.getByLabelText('输入消息'), { target: { value: '用系统默认测试' } })
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }))
+    await waitFor(() =>
+      expect(mocked.sendConversationMessage).toHaveBeenLastCalledWith('user-token', 120, {
+        content: '用系统默认测试'
+      })
+    )
+  })
 })

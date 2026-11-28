@@ -57,7 +57,9 @@ const CONVERSATION_FRONTEND_ROUTES: Route[] = [
   { apiMethod: 'deleteConversation', method: 'DELETE', path: '/api/conversations/${conversationId}' },
   { apiMethod: 'sendConversationMessage', method: 'POST', path: '/api/conversations/${conversationId}/messages' },
   { apiMethod: 'streamConversationEvents', method: 'GET', path: '/api/conversations/${conversationId}/events' },
-  { apiMethod: 'submitTurnDecisions', method: 'POST', path: '/api/conversations/${conversationId}/turns/${turnId}/decisions' }
+  { apiMethod: 'submitTurnDecisions', method: 'POST', path: '/api/conversations/${conversationId}/turns/${turnId}/decisions' },
+  { apiMethod: 'systemModelDefaults', method: 'GET', path: '/api/conversations/model-defaults' },
+  { apiMethod: 'fetchCustomModels', method: 'POST', path: '/api/conversations/models' }
 ]
 
 /** 后端已有、但本轮不由前端调用的路由（写明原因，避免路径漂移被静默忽略） */

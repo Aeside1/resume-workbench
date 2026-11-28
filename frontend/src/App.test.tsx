@@ -71,6 +71,13 @@ describe('认证后的工作台（2.0 顶栏导航与默认对话页）', () => 
     expect(within(dialog).getByLabelText('Base URL（OpenAI 兼容接口地址）')).toBeInTheDocument()
     expect(within(dialog).getByLabelText('API Key')).toBeInTheDocument()
     expect(within(dialog).getByLabelText('Model Name')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+
+    // 从对话输入框模型选择器点击「配置 API Key 与模型」也可直接打开个人模型设置弹窗
+    fireEvent.click(screen.getByRole('button', { name: /选择对话模型/ }))
+    const modelPopover = await screen.findByRole('dialog', { name: '选择对话模型' })
+    fireEvent.click(within(modelPopover).getByRole('button', { name: '配置 API Key 与模型' }))
+    expect(await screen.findByRole('dialog', { name: '个人模型设置' })).toBeInTheDocument()
   })
 
   it('注册后可以进入工作台并通过头像浮窗退出登录回到游客对话页', async () => {

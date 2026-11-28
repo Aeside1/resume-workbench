@@ -4,8 +4,11 @@ import {
   AtSign,
   Briefcase,
   Check,
+  ChevronDown,
+  Cpu,
   FileText,
   SendHorizontal,
+  Settings,
   Slash,
   Sparkles
 } from 'lucide-react'
@@ -22,10 +25,15 @@ import {
   formatContextRefLabel,
   type ExperienceContextGroupNode
 } from './conversationState'
+import {
+  DEFAULT_SYSTEM_MODEL_NAME,
+  type StoredPersonalModelState
+} from './modelSettings'
 
 export type ConversationComposerProps = {
   centered: boolean
   disabled: boolean
+  isRunning?: boolean
   placeholder: string
   value: string
   onChange: (value: string) => void
@@ -36,11 +44,16 @@ export type ConversationComposerProps = {
   experienceTree: ExperienceContextGroupNode[]
   experienceLoading: boolean
   onEnsureExperienceTree: () => void
+  defaultModelName?: string
+  personalModelState?: StoredPersonalModelState | null
+  onSelectDefaultModel?: () => void
+  onSelectCustomModel?: (modelName: string) => void
+  onOpenModelSettings?: () => void
   inputRef: RefObject<HTMLTextAreaElement | null>
   onSend: () => void
 }
 
-type ActiveMenu = 'mention' | 'slash' | null
+type ActiveMenu = 'mention' | 'slash' | 'model' | null
 
 function isSameRef(a: ContextRefItem, b: Pick<ContextRefItem, 'level' | 'id'>): boolean {
   return a.level === b.level && a.id === b.id
@@ -49,6 +62,7 @@ function isSameRef(a: ContextRefItem, b: Pick<ContextRefItem, 'level' | 'id'>): 
 export function ConversationComposer({
   centered,
   disabled,
+  isRunning = false,
   placeholder,
   value,
   onChange,
@@ -59,6 +73,11 @@ export function ConversationComposer({
   experienceTree,
   experienceLoading,
   onEnsureExperienceTree,
+  defaultModelName = DEFAULT_SYSTEM_MODEL_NAME,
+  personalModelState = null,
+  onSelectDefaultModel,
+  onSelectCustomModel,
+  onOpenModelSettings,
   inputRef,
   onSend
 }: ConversationComposerProps) {
@@ -78,10 +97,16 @@ export function ConversationComposer({
   }
 
   useEffect(() => {
-    if (disabled) {
+    if (disabled && (activeMenu === 'mention' || activeMenu === 'slash')) {
       closeMenu()
     }
-  }, [disabled])
+  }, [disabled, activeMenu])
+
+  useEffect(() => {
+    if (isRunning) {
+      closeMenu()
+    }
+  }, [isRunning])
 
   useLayoutEffect(() => {
     const el = inputRef.current
@@ -143,6 +168,17 @@ export function ConversationComposer({
     setActiveMenu('slash')
   }
 
+  const handleToggleModelMenu = () => {
+    if (isRunning) return
+    if (activeMenu === 'model') {
+      closeMenu()
+      return
+    }
+    setTriggerRange(null)
+    setFilterQuery('')
+    setActiveMenu('model')
+  }
+
   const handleTextChange = (nextValue: string, cursorPos: number) => {
     onChange(nextValue)
     if (disabled) return
@@ -186,6 +222,30 @@ export function ConversationComposer({
 
   const filteredTree = filterExperienceTree(experienceTree, filterQuery)
   const filteredPrompts = filterSlashPrompts(filterQuery)
+
+  const hasPersonalCreds = Boolean(
+    personalModelState && personalModelState.baseUrl && personalModelState.apiKey
+  )
+  const isUsingCustomModel = Boolean(
+    hasPersonalCreds &&
+      personalModelState?.mode === 'custom' &&
+      personalModelState?.modelName
+  )
+  const activeModelName = isUsingCustomModel
+    ? personalModelState!.modelName
+    : defaultModelName
+  const customModels = hasPersonalCreds
+    ? Array.from(
+        new Set(
+          [
+            ...(personalModelState?.availableModels ?? []),
+            personalModelState?.modelName ?? ''
+          ]
+            .map((m) => m.trim())
+            .filter(Boolean)
+        )
+      )
+    : []
 
   return (
     <div
@@ -365,6 +425,105 @@ export function ConversationComposer({
           </div>
         )}
 
+        {activeMenu === 'model' && !isRunning && (
+          <div
+            className="conversation-picker-popover conversation-picker-popover--model"
+            role="dialog"
+            aria-label="选择对话模型"
+          >
+            <div className="conversation-picker-head">
+              <span className="conversation-picker-title">选择对话模型</span>
+              <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-label="关闭模型选择器"
+                onPress={closeMenu}
+              >
+                <CloseIcon width={14} height={14} aria-hidden="true" />
+              </Button>
+            </div>
+
+            <div className="conversation-picker-list" role="listbox" aria-label="对话模型列表">
+              <div className="conversation-picker-section">
+                <div className="conversation-picker-section-title">系统默认</div>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={!isUsingCustomModel}
+                  className={`conversation-picker-item ${!isUsingCustomModel ? 'is-selected' : ''}`}
+                  onClick={() => {
+                    onSelectDefaultModel?.()
+                    closeMenu()
+                  }}
+                >
+                  <Cpu size={14} aria-hidden="true" className="conversation-picker-icon" />
+                  <span className="conversation-picker-item-label">
+                    DeepSeek · {defaultModelName}
+                  </span>
+                  <span className="conversation-picker-item-kind">系统默认</span>
+                  {!isUsingCustomModel && (
+                    <Check size={14} aria-hidden="true" className="conversation-picker-check" />
+                  )}
+                </button>
+              </div>
+
+              <div className="conversation-picker-section">
+                <div className="conversation-picker-section-title">个人配置</div>
+                {!hasPersonalCreds ? (
+                  <p className="conversation-picker-empty is-compact">尚未配置个人 API Key</p>
+                ) : customModels.length === 0 ? (
+                  <p className="conversation-picker-empty is-compact">
+                    已配置密钥，请在设置中拉取或填写模型名
+                  </p>
+                ) : (
+                  customModels.map((modelId) => {
+                    const selected =
+                      isUsingCustomModel && personalModelState?.modelName === modelId
+                    return (
+                      <button
+                        key={modelId}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        className={`conversation-picker-item ${selected ? 'is-selected' : ''}`}
+                        onClick={() => {
+                          onSelectCustomModel?.(modelId)
+                          closeMenu()
+                        }}
+                      >
+                        <Sparkles size={14} aria-hidden="true" className="conversation-picker-icon" />
+                        <span className="conversation-picker-item-label">{modelId}</span>
+                        <span className="conversation-picker-item-kind">个人模型</span>
+                        {selected && (
+                          <Check size={14} aria-hidden="true" className="conversation-picker-check" />
+                        )}
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+
+            {onOpenModelSettings && (
+              <div className="conversation-picker-footer">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  fullWidth
+                  onPress={() => {
+                    closeMenu()
+                    onOpenModelSettings()
+                  }}
+                >
+                  <Settings size={14} aria-hidden="true" />
+                  <span>配置 API Key 与模型</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
         {selectedRefs.length > 0 && (
           <div className="conversation-selected-refs" aria-label="本轮已关联的经历">
             {selectedRefs.map((ref) => {
@@ -453,6 +612,22 @@ export function ConversationComposer({
           >
             <Slash size={14} aria-hidden="true" />
             <span>快捷任务</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="conversation-model-trigger"
+            aria-label={`选择对话模型，当前：${activeModelName}`}
+            aria-expanded={activeMenu === 'model'}
+            isDisabled={isRunning}
+            onPress={handleToggleModelMenu}
+          >
+            <Cpu size={14} aria-hidden="true" />
+            <span className="conversation-model-trigger-name">{activeModelName}</span>
+            <span className="conversation-model-trigger-badge">
+              {isUsingCustomModel ? '个人' : '默认'}
+            </span>
+            <ChevronDown size={13} aria-hidden="true" />
           </Button>
         </div>
       </div>

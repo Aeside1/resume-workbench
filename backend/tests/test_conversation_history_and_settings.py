@@ -6,11 +6,12 @@ import json
 import logging
 from collections.abc import AsyncIterator
 
+import httpx
 from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 
-from app.agent_contracts import RuntimeModelConfig
+from app.agent_contracts import DEFAULT_SYSTEM_MODEL, MODEL_CAPABILITIES, RuntimeModelConfig, resolve_runtime_model_config
 from app.agent_engine import configure_engine, reset_engine_config
 from app.database import SessionLocal
 from app.main import app
@@ -230,3 +231,164 @@ def test_personal_model_config_propagation_and_zero_persistence_even_on_error(ca
             assert personal_key not in caplog.text
     finally:
         reset_engine_config()
+
+
+def test_default_model_upgraded_and_model_defaults_endpoint(monkeypatch):
+    """验证默认模型升级为 deepseek-v4.1-flash 及 GET /api/conversations/model-defaults 脱敏返回。"""
+    assert DEFAULT_SYSTEM_MODEL == "deepseek-v4.1-flash"
+    assert "deepseek:deepseek-v4.1-flash" in MODEL_CAPABILITIES
+    assert MODEL_CAPABILITIES["deepseek:deepseek-v4.1-flash"].tool_call is True
+
+    monkeypatch.delenv("AGENT_DEFAULT_PROVIDER", raising=False)
+    monkeypatch.delenv("AGENT_DEFAULT_MODEL", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_BASE_URL", raising=False)
+
+    cfg = resolve_runtime_model_config(require_api_key=False)
+    assert (cfg.provider, cfg.model, cfg.api_key) == ("deepseek", "deepseek-v4.1-flash", None)
+
+    with TestClient(app) as client:
+        # 未登录返回 401
+        assert client.get("/api/conversations/model-defaults").status_code == 401
+        headers = _register_user(client, "defaults@example.com")
+
+        # 未配置密钥时 configured=False
+        resp_unconfigured = client.get("/api/conversations/model-defaults", headers=headers)
+        assert resp_unconfigured.status_code == 200
+        assert resp_unconfigured.json() == {
+            "provider": "deepseek",
+            "model": "deepseek-v4.1-flash",
+            "configured": False,
+        }
+
+        # 配置密钥与 base_url 后 configured=True 且响应绝不泄露密钥或地址
+        secret_server_key = "sk-server-deepseek-secret"
+        monkeypatch.setenv("DEEPSEEK_API_KEY", secret_server_key)
+        monkeypatch.setenv("DEEPSEEK_BASE_URL", "https://internal.deepseek.example.com")
+
+        resp_configured = client.get("/api/conversations/model-defaults", headers=headers)
+        assert resp_configured.status_code == 200
+        assert resp_configured.json() == {
+            "provider": "deepseek",
+            "model": "deepseek-v4.1-flash",
+            "configured": True,
+        }
+        assert secret_server_key not in resp_configured.text
+        assert "internal.deepseek.example.com" not in resp_configured.text
+
+
+def test_fetch_provider_models_fallback_sanitization_and_zero_leak(monkeypatch, caplog):
+    """验证 POST /api/conversations/models 解析、404 自动回退 /v1/models、401/异常脱敏及零落盘。"""
+    caplog.set_level(logging.DEBUG)
+    custom_key = "sk-fetch-models-secret-777"
+    seen_requests: list[tuple[str, str | None]] = []
+    real_async_client = httpx.AsyncClient
+
+    def make_client_factory(handler):
+        def _factory(*args, **kwargs):
+            return real_async_client(transport=httpx.MockTransport(handler), timeout=kwargs.get("timeout", 15.0))
+
+        return _factory
+
+    with TestClient(app) as client:
+        assert client.post("/api/conversations/models", json={"base_url": "https://api.example.com", "api_key": "k"}).status_code == 401
+        headers = _register_user(client, "fetch_models@example.com")
+
+        # 非法 URL 协议校验返回 422
+        bad_url = client.post(
+            "/api/conversations/models",
+            headers=headers,
+            json={"base_url": "ftp://invalid.example.com", "api_key": custom_key},
+        )
+        assert bad_url.status_code == 422
+
+        # Case 1: 直接请求 {base_url}/models 成功并去重排序
+        def handle_direct(request: httpx.Request) -> httpx.Response:
+            seen_requests.append((str(request.url), request.headers.get("Authorization")))
+            return httpx.Response(
+                200,
+                json={"data": [{"id": "qwen-max"}, {"id": "qwen-plus"}, {"id": "qwen-max"}, {"id": " "}]},
+            )
+
+        monkeypatch.setattr("app.conversation_service.httpx.AsyncClient", make_client_factory(handle_direct))
+        ok_resp = client.post(
+            "/api/conversations/models",
+            headers=headers,
+            json={"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/", "api_key": custom_key},
+        )
+        assert ok_resp.status_code == 200
+        assert ok_resp.json() == {"models": ["qwen-max", "qwen-plus"]}
+        assert seen_requests[-1] == (
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/models",
+            f"Bearer {custom_key}",
+        )
+
+        # Case 2: base_url 不以 /v1 结尾且 /models 返回 404 时自动回退 /v1/models
+        seen_requests.clear()
+
+        def handle_fallback(request: httpx.Request) -> httpx.Response:
+            seen_requests.append((str(request.url), request.headers.get("Authorization")))
+            if str(request.url).endswith("/v1/models"):
+                return httpx.Response(200, json={"data": [{"id": "gpt-4o"}, {"id": "gpt-4o-mini"}]})
+            return httpx.Response(404, json={"error": {"message": "Not Found"}})
+
+        monkeypatch.setattr("app.conversation_service.httpx.AsyncClient", make_client_factory(handle_fallback))
+        fb_resp = client.post(
+            "/api/conversations/models",
+            headers=headers,
+            json={"base_url": "https://proxy.example.com", "api_key": custom_key},
+        )
+        assert fb_resp.status_code == 200
+        assert fb_resp.json() == {"models": ["gpt-4o", "gpt-4o-mini"]}
+        assert [url for url, _ in seen_requests] == [
+            "https://proxy.example.com/models",
+            "https://proxy.example.com/v1/models",
+        ]
+
+        # Case 3: 上游 401 与含密钥的 500/网络异常均严格脱敏，绝不泄露 custom_key
+        def handle_401(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(401, json={"error": {"message": f"invalid token {custom_key}"}})
+
+        monkeypatch.setattr("app.conversation_service.httpx.AsyncClient", make_client_factory(handle_401))
+        unauth_resp = client.post(
+            "/api/conversations/models",
+            headers=headers,
+            json={"base_url": "https://proxy.example.com/v1", "api_key": custom_key},
+        )
+        assert unauth_resp.status_code == 400
+        assert custom_key not in unauth_resp.text
+
+        def handle_500(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(500, json={"error": {"message": f"upstream failure with {custom_key}"}})
+
+        monkeypatch.setattr("app.conversation_service.httpx.AsyncClient", make_client_factory(handle_500))
+        err_resp = client.post(
+            "/api/conversations/models",
+            headers=headers,
+            json={"base_url": "https://proxy.example.com/v1", "api_key": custom_key},
+        )
+        assert err_resp.status_code == 502
+        assert "[REDACTED]" in err_resp.text
+        assert custom_key not in err_resp.text
+
+        def handle_conn_err(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError(f"failed connecting with {custom_key}", request=request)
+
+        monkeypatch.setattr("app.conversation_service.httpx.AsyncClient", make_client_factory(handle_conn_err))
+        conn_resp = client.post(
+            "/api/conversations/models",
+            headers=headers,
+            json={"base_url": "https://proxy.example.com/v1", "api_key": custom_key},
+        )
+        assert conn_resp.status_code == 502
+        assert "[REDACTED]" in conn_resp.text
+        assert custom_key not in conn_resp.text
+
+        # 全库表与日志均零出现 custom_key
+        with SessionLocal() as db:
+            assert db.query(Conversation).count() == 0
+            assert db.query(ConversationEvent).count() == 0
+            assert db.query(ExperienceGroup).count() == 0
+            assert db.query(WorkContent).count() == 0
+            assert db.query(ResumeDescription).count() == 0
+        assert custom_key not in caplog.text

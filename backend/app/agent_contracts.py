@@ -27,7 +27,7 @@ ConversationEventType = Literal[
 ]
 
 DEFAULT_SYSTEM_PROVIDER = "deepseek"
-DEFAULT_SYSTEM_MODEL = "deepseek-chat"
+DEFAULT_SYSTEM_MODEL = "deepseek-v4.1-flash"
 DEFAULT_REQUEST_LIMIT = 20
 DEFAULT_TOOL_CALLS_LIMIT = 40
 
@@ -66,6 +66,13 @@ class ModelCapability:
 
 
 MODEL_CAPABILITIES: dict[str, ModelCapability] = {
+    "deepseek:deepseek-v4.1-flash": ModelCapability(
+        model_spec="deepseek:deepseek-v4.1-flash",
+        streaming=True,
+        tool_call=True,
+        strict_schema=False,
+        context_window=64_000,
+    ),
     "deepseek:deepseek-chat": ModelCapability(
         model_spec="deepseek:deepseek-chat",
         streaming=True,

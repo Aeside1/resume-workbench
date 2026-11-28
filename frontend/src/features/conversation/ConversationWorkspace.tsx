@@ -42,7 +42,14 @@ import {
   type ExperienceContextWorkNode,
   type ToolStepItem
 } from './conversationState'
-import { readRuntimeModelConfigPayload } from './modelSettings'
+import {
+  DEFAULT_SYSTEM_MODEL_NAME,
+  loadPersonalModelState,
+  readRuntimeModelConfigPayload,
+  selectPersonalModelName,
+  setPersonalModelMode
+} from './modelSettings'
+import { ModelSettingsModal } from './ModelSettingsModal'
 
 const COMPACT_MEDIA_QUERY = '(max-width: 640px)'
 
@@ -50,6 +57,9 @@ export type ConversationWorkspaceProps = {
   session: Session
   onRequestAuth?: () => void
   onExploreSamples?: () => void
+  modelSettingsRevision?: number
+  defaultModelName?: string
+  onOpenModelSettings?: () => void
 }
 
 const STARTER_PROMPTS = [
@@ -198,7 +208,10 @@ export { ConfirmCardBody }
 export function ConversationWorkspace({
   session,
   onRequestAuth,
-  onExploreSamples
+  onExploreSamples,
+  modelSettingsRevision = 0,
+  defaultModelName = DEFAULT_SYSTEM_MODEL_NAME,
+  onOpenModelSettings
 }: ConversationWorkspaceProps) {
   const isGuest = isGuestSession(session)
   const isCompact = useMediaQuery(COMPACT_MEDIA_QUERY)
@@ -218,6 +231,31 @@ export function ConversationWorkspace({
   const [submittingTurnId, setSubmittingTurnId] = useState<string | null>(null)
   const [turnSubmitErrors, setTurnSubmitErrors] = useState<Record<string, string>>({})
   const [globalError, setGlobalError] = useState<string | null>(null)
+  const [localModelRevision, setLocalModelRevision] = useState(0)
+  const [fallbackSettingsOpen, setFallbackSettingsOpen] = useState(false)
+
+  const personalModelState = useMemo(
+    () => (isGuest ? null : loadPersonalModelState()),
+    [isGuest, modelSettingsRevision, localModelRevision]
+  )
+
+  const handleSelectDefaultModel = useCallback(() => {
+    setPersonalModelMode('default')
+    setLocalModelRevision((prev) => prev + 1)
+  }, [])
+
+  const handleSelectCustomModel = useCallback((modelName: string) => {
+    selectPersonalModelName(modelName)
+    setLocalModelRevision((prev) => prev + 1)
+  }, [])
+
+  const handleOpenModelSettings = useCallback(() => {
+    if (onOpenModelSettings) {
+      onOpenModelSettings()
+      return
+    }
+    setFallbackSettingsOpen(true)
+  }, [onOpenModelSettings])
 
   const streamAbortRef = useRef<AbortController | null>(null)
   const lastSeqRef = useRef(0)
@@ -653,6 +691,7 @@ export function ConversationWorkspace({
     <ConversationComposer
       centered={centered}
       disabled={inputLocked}
+      isRunning={isBusyRunning}
       placeholder={composerPlaceholder}
       value={inputValue}
       onChange={setInputValue}
@@ -663,6 +702,11 @@ export function ConversationWorkspace({
       experienceTree={experienceTree}
       experienceLoading={experienceLoading}
       onEnsureExperienceTree={ensureExperienceTree}
+      defaultModelName={defaultModelName}
+      personalModelState={personalModelState}
+      onSelectDefaultModel={handleSelectDefaultModel}
+      onSelectCustomModel={handleSelectCustomModel}
+      onOpenModelSettings={handleOpenModelSettings}
       inputRef={composerInputRef}
       onSend={() => void handleSend()}
     />
@@ -799,6 +843,15 @@ export function ConversationWorkspace({
           </>
         )}
       </section>
+      {!onOpenModelSettings && (
+        <ModelSettingsModal
+          isOpen={fallbackSettingsOpen}
+          token={session.token}
+          defaultModelName={defaultModelName}
+          onClose={() => setFallbackSettingsOpen(false)}
+          onSaved={() => setLocalModelRevision((prev) => prev + 1)}
+        />
+      )}
     </div>
   )
 }
