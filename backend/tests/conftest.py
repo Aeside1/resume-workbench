@@ -5,6 +5,9 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+# 阻止单元测试自动读取宿主机 .env 中的真实密钥
+os.environ.setdefault("DISABLE_DOTENV", "1")
+
 
 def _configure_test_database() -> tuple[str, str]:
     raw_url = os.getenv("TEST_DATABASE_URL")

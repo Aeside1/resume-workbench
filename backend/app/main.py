@@ -3,12 +3,16 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .auth_routes import router as auth_router
-from .conversation_routes import router as conversation_router
-from .database import Base, engine
-from .experience_routes import router as experience_router
-from .resume_description_routes import router as resume_description_router
-from .resume_plan_routes import router as resume_plan_router
+from .config import load_app_env
+
+load_app_env()
+
+from .auth_routes import router as auth_router  # noqa: E402
+from .conversation_routes import router as conversation_router  # noqa: E402
+from .database import Base, engine  # noqa: E402
+from .experience_routes import router as experience_router  # noqa: E402
+from .resume_description_routes import router as resume_description_router  # noqa: E402
+from .resume_plan_routes import router as resume_plan_router  # noqa: E402
 
 DEFAULT_CORS_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
 

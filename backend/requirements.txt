@@ -6,6 +6,7 @@ pydantic[email]==2.14.4
 pydantic-core==2.50.5
 httpx==0.28.1
 pytest==8.3.4
+python-dotenv==1.2.4
 pydantic-ai-slim[openai,anthropic,google]==2.76.0
 pydantic-ai-harness==0.76.0
 pydantic-graph==2.76.0
