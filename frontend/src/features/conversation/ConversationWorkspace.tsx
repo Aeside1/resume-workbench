@@ -31,6 +31,7 @@ import {
   clearActiveConversationStorage,
   createEmptyConversationState,
   deriveConversationContextTags,
+  formatContextRefLabel,
   formatConversationError,
   hydrateConversationState,
   readActiveConversationStorage,
@@ -38,6 +39,7 @@ import {
   type ConversationTurnState,
   type ConversationViewState,
   type ExperienceContextGroupNode,
+  type ExperienceContextWorkNode,
   type ToolStepItem
 } from './conversationState'
 import { readRuntimeModelConfigPayload } from './modelSettings'
@@ -95,6 +97,16 @@ function ProcessFold({ steps }: { steps: ToolStepItem[] }) {
   )
 }
 
+function renderContextLevelIcon(level: ContextRefItem['level'], size = 12) {
+  if (level === 'experience_group') {
+    return <Briefcase size={size} aria-hidden="true" />
+  }
+  if (level === 'resume_highlight') {
+    return <Sparkles size={size} aria-hidden="true" />
+  }
+  return <FileText size={size} aria-hidden="true" />
+}
+
 function TurnRow({
   turn,
   isRunningTurn,
@@ -127,21 +139,12 @@ function TurnRow({
           <div className="cc-user-stack">
             {turn.userMessage.contextRefs.length > 0 && (
               <div className="cc-user-refs" aria-label="本条消息关联的经历">
-                {turn.userMessage.contextRefs.map((ref) => {
-                  const refLabel =
-                    ref.name ??
-                    (ref.level === 'experience_group' ? `经历 #${ref.id}` : `工作内容 #${ref.id}`)
-                  return (
-                    <span key={`${ref.level}:${ref.id}`} className="cc-user-ref-tag">
-                      {ref.level === 'experience_group' ? (
-                        <Briefcase size={12} aria-hidden="true" />
-                      ) : (
-                        <FileText size={12} aria-hidden="true" />
-                      )}
-                      <span>{refLabel}</span>
-                    </span>
-                  )
-                })}
+                {turn.userMessage.contextRefs.map((ref) => (
+                  <span key={`${ref.level}:${ref.id}`} className="cc-user-ref-tag">
+                    {renderContextLevelIcon(ref.level)}
+                    <span>{formatContextRefLabel(ref)}</span>
+                  </span>
+                ))}
               </div>
             )}
             <div className="cc-user-bubble">{turn.userMessage.content}</div>
@@ -278,12 +281,30 @@ export function ConversationWorkspace({
       const settled = await Promise.allSettled(
         groups.map(async (group) => {
           const works = await Promise.resolve(api.workContents(session.token, group.id, false))
+          const safeWorks = Array.isArray(works) ? works : []
+          const worksSettled = await Promise.allSettled(
+            safeWorks.map(async (work) => {
+              const highlights = await Promise.resolve(
+                api.resumeHighlights(session.token, work.id, false)
+              )
+              return {
+                id: work.id,
+                title: work.title,
+                highlights: Array.isArray(highlights)
+                  ? highlights.map((hl) => ({ id: hl.id, label: hl.label }))
+                  : []
+              } satisfies ExperienceContextWorkNode
+            })
+          )
+          const workContents: ExperienceContextWorkNode[] = worksSettled.map((res, idx) =>
+            res.status === 'fulfilled'
+              ? res.value
+              : { id: safeWorks[idx].id, title: safeWorks[idx].title, highlights: [] }
+          )
           return {
             id: group.id,
             name: group.name,
-            workContents: Array.isArray(works)
-              ? works.map((item) => ({ id: item.id, title: item.title }))
-              : []
+            workContents
           } satisfies ExperienceContextGroupNode
         })
       )
@@ -751,11 +772,7 @@ export function ConversationWorkspace({
                 <div className="conversation-context-bar-list">
                   {contextTags.map((tag) => (
                     <span key={tag.key} className="conversation-context-chip">
-                      {tag.level === 'experience_group' ? (
-                        <Briefcase size={12} aria-hidden="true" />
-                      ) : (
-                        <FileText size={12} aria-hidden="true" />
-                      )}
+                      {renderContextLevelIcon(tag.level)}
                       <span className="conversation-context-chip-text">{tag.label}</span>
                     </span>
                   ))}

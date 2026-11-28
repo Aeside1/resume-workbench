@@ -450,17 +450,40 @@ def test_context_refs_ownership_verification_prevents_cross_user_leak():
             headers_b, _ = _register_user(client, "ctx_b@example.com")
 
             ga = client.post("/api/experience-groups", headers=headers_a, json={"name": "用户A真实分组", "type": "project"}).json()
+            wc_a = client.post(
+                f"/api/experience-groups/{ga['id']}/work-contents",
+                headers=headers_a,
+                json={"title": "用户A工作内容"},
+            ).json()
+            hl_a = client.post(
+                f"/api/work-contents/{wc_a['id']}/resume-descriptions",
+                headers=headers_a,
+                json={"label": "用户A真实亮点", "content": "优化核心链路延迟 50%"},
+            ).json()
+
             gb = client.post("/api/experience-groups", headers=headers_b, json={"name": "用户B机密分组", "type": "project"}).json()
+            wc_b = client.post(
+                f"/api/experience-groups/{gb['id']}/work-contents",
+                headers=headers_b,
+                json={"title": "用户B机密工作内容"},
+            ).json()
+            hl_b = client.post(
+                f"/api/work-contents/{wc_b['id']}/resume-descriptions",
+                headers=headers_b,
+                json={"label": "用户B机密亮点", "content": "机密亮点内容"},
+            ).json()
 
             conv_a = client.post("/api/conversations", headers=headers_a, json={}).json()["id"]
             send_resp = client.post(
                 f"/api/conversations/{conv_a}/messages",
                 headers=headers_a,
                 json={
-                    "content": "/提炼亮点 请参考关联经历",
+                    "content": "/提炼亮点 请参考关联经历与亮点",
                     "context_refs": [
                         {"level": "experience_group", "id": ga["id"], "name": "客户端伪造名称"},
+                        {"level": "resume_highlight", "id": hl_a["id"], "name": "伪造亮点名"},
                         {"level": "experience_group", "id": gb["id"], "name": "越权注入名称"},
+                        {"level": "resume_highlight", "id": hl_b["id"], "name": "越权亮点注入"},
                     ],
                 },
             )
@@ -469,15 +492,20 @@ def test_context_refs_ownership_verification_prevents_cross_user_leak():
                 s.read()
 
             assert len(seen_prompts) == 1
-            assert "用户A真实分组" in seen_prompts[0]
+            assert f"experience_group#{ga['id']}(用户A真实分组)" in seen_prompts[0]
+            assert f"resume_highlight#{hl_a['id']}(用户A真实亮点)" in seen_prompts[0]
             assert "客户端伪造名称" not in seen_prompts[0]
+            assert "伪造亮点名" not in seen_prompts[0]
             assert "越权注入名称" not in seen_prompts[0]
+            assert "越权亮点注入" not in seen_prompts[0]
             assert f"experience_group#{gb['id']}" not in seen_prompts[0]
+            assert f"resume_highlight#{hl_b['id']}" not in seen_prompts[0]
 
             detail = client.get(f"/api/conversations/{conv_a}", headers=headers_a).json()
             user_ev = next(ev for ev in detail["events"] if ev["event_type"] == "user_message")
             assert user_ev["payload"]["context_refs"] == [
-                {"level": "experience_group", "id": ga["id"], "name": "用户A真实分组"}
+                {"level": "experience_group", "id": ga["id"], "name": "用户A真实分组"},
+                {"level": "resume_highlight", "id": hl_a["id"], "name": "用户A真实亮点"},
             ]
     finally:
         reset_engine_config()

@@ -122,9 +122,15 @@ export type ConversationTurnState = {
   } | null
 }
 
+export type ExperienceContextHighlightNode = {
+  id: number
+  label: string
+}
+
 export type ExperienceContextWorkNode = {
   id: number
   title: string
+  highlights: ExperienceContextHighlightNode[]
 }
 
 export type ExperienceContextGroupNode = {
@@ -136,7 +142,14 @@ export type ExperienceContextGroupNode = {
 export type ConversationContextTag = {
   key: string
   label: string
-  level: 'experience_group' | 'work_content'
+  level: 'experience_group' | 'work_content' | 'resume_highlight'
+}
+
+export function formatContextRefLabel(ref: ContextRefItem): string {
+  if (ref.name) return ref.name
+  if (ref.level === 'experience_group') return `经历 #${ref.id}`
+  if (ref.level === 'resume_highlight') return `简历亮点 #${ref.id}`
+  return `工作内容 #${ref.id}`
 }
 
 export type ConversationViewState = {
@@ -252,7 +265,12 @@ export function applyConversationEvent(
     const contextRefs: ContextRefItem[] = rawRefs
       .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
       .map((item) => ({
-        level: item.level === 'experience_group' ? 'experience_group' : 'work_content',
+        level:
+          item.level === 'experience_group'
+            ? 'experience_group'
+            : item.level === 'resume_highlight'
+              ? 'resume_highlight'
+              : 'work_content',
         id: Number(item.id ?? 0),
         name: typeof item.name === 'string' ? item.name : null
       }))
@@ -522,9 +540,13 @@ export function deriveConversationContextTags(
   experienceTree: ExperienceContextGroupNode[] = []
 ): ConversationContextTag[] {
   const workGroupNameMap = new Map<number, string>()
+  const highlightPathMap = new Map<number, { groupName: string; workTitle: string }>()
   for (const group of experienceTree) {
     for (const work of group.workContents) {
       workGroupNameMap.set(work.id, group.name)
+      for (const highlight of work.highlights) {
+        highlightPathMap.set(highlight.id, { groupName: group.name, workTitle: work.title })
+      }
     }
   }
 
@@ -532,9 +554,9 @@ export function deriveConversationContextTags(
   const byLabel = new Map<string, number>()
 
   const upsertTag = (
-    level: 'experience_group' | 'work_content',
+    level: 'experience_group' | 'work_content' | 'resume_highlight',
     label: string,
-    shortWorkTitle?: string
+    shortItemName?: string
   ) => {
     const trimmed = label.trim()
     if (!trimmed) return
@@ -542,15 +564,15 @@ export function deriveConversationContextTags(
     const existingIdx = byLabel.get(trimmed)
     if (existingIdx !== undefined) return
 
-    // 若之前仅有孤立工作内容名（因当时未加载经历树），出现完整「分组 > 工作内容」路径时就地升级，避免重复展示
-    if (level === 'work_content' && shortWorkTitle) {
-      const bareIdx = byLabel.get(shortWorkTitle)
-      if (bareIdx !== undefined && tags[bareIdx].level === 'work_content') {
-        byLabel.delete(shortWorkTitle)
+    // 若之前仅有孤立工作内容名或亮点名（因当时未加载经历树），出现完整路径时就地升级，避免重复展示
+    if ((level === 'work_content' || level === 'resume_highlight') && shortItemName) {
+      const bareIdx = byLabel.get(shortItemName)
+      if (bareIdx !== undefined && tags[bareIdx].level === level) {
+        byLabel.delete(shortItemName)
         tags[bareIdx] = {
-          key: `work_content:${trimmed}`,
+          key: `${level}:${trimmed}`,
           label: trimmed,
-          level: 'work_content'
+          level
         }
         byLabel.set(trimmed, bareIdx)
         return
@@ -573,6 +595,12 @@ export function deriveConversationContextTags(
       const groupName = workGroupNameMap.get(ref.id)
       const fullLabel = groupName ? `${groupName} › ${rawName}` : rawName
       upsertTag('work_content', fullLabel, rawName)
+      return
+    }
+    if (ref.level === 'resume_highlight') {
+      const path = highlightPathMap.get(ref.id)
+      const fullLabel = path ? `${path.groupName} › ${path.workTitle} › ${rawName}` : rawName
+      upsertTag('resume_highlight', fullLabel, rawName)
       return
     }
     upsertTag('experience_group', rawName)

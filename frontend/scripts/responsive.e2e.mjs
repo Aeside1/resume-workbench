@@ -776,7 +776,10 @@ try {
       }
     })
 
-    await check(`${prefix} 输入框 @ 引用经历与 / 快捷任务：不越界、无横向滚动、触控达标`, async () => {
+    await check(`${prefix} 输入框 @ 引用经历（含三级亮点）与 / 快捷任务：禁止手动拖拽、不越界、触控达标`, async () => {
+      const resizeMode = await page.$eval('.conversation-composer-field textarea', (el) => getComputedStyle(el).resize)
+      assert.equal(resizeMode, 'none', `${prefix}：对话输入框必须禁止手动拖拽缩放（resize=none）`)
+
       await clickButtonByLabel('@ 引用经历')
       await page.waitForSelector('[aria-label="选择引用的经历"]')
       await pause(150)
@@ -785,10 +788,11 @@ try {
         const small = await smallTouchTargets()
         assert.deepEqual(small, [], `${prefix} @ 选择器打开时不达 44×44 的元素：${small.join(' | ')}`)
       }
-      await clickElement('.conversation-picker-item.is-child')
+      await page.waitForSelector('.conversation-picker-item.is-grandchild')
+      await clickElement('.conversation-picker-item.is-grandchild')
       await page.waitForSelector('.conversation-selected-refs .conversation-context-chip')
       await pause(120)
-      await assertNoHorizontalScroll(`${prefix} 选中 @ 经历标签`)
+      await assertNoHorizontalScroll(`${prefix} 选中 @ 三级简历亮点标签`)
       if (tier.width <= 1024) {
         const small = await smallTouchTargets()
         assert.deepEqual(small, [], `${prefix} @ 标签展示时不达 44×44 的元素：${small.join(' | ')}`)
@@ -803,10 +807,20 @@ try {
       await page.waitForSelector('[aria-label="快捷任务提示"]')
       await pause(150)
       await assertNoHorizontalScroll(`${prefix} / 快捷任务菜单`)
+      const baseHeight = await page.$eval('.conversation-composer-field textarea', (el) => el.getBoundingClientRect().height)
       await clickElement('.conversation-picker-item.is-slash')
       await pause(100)
       const draftVal = await page.$eval('.conversation-composer-field textarea', (el) => el.value)
       assert.ok(draftVal.length > 0, `${prefix}：点击 / 快捷任务应填入任务引导文本`)
+      const longMultiline = Array.from({ length: 10 }, (_, idx) => `第 ${idx + 1} 行回忆细节`).join('\n')
+      await page.$eval('.conversation-composer-field textarea', (el, text) => {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
+        setter?.call(el, text)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+      }, longMultiline)
+      await pause(80)
+      const grownHeight = await page.$eval('.conversation-composer-field textarea', (el) => el.getBoundingClientRect().height)
+      assert.ok(grownHeight > baseHeight && grownHeight <= 222, `${prefix}：多行输入后高度应自动增长并受上限约束（base=${Math.round(baseHeight)}, grown=${Math.round(grownHeight)}）`)
       await page.$eval('.conversation-composer-field textarea', (el) => {
         const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
         setter?.call(el, '')

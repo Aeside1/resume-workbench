@@ -49,20 +49,31 @@ describe('composerCommands `@` 与 `/` 触发与上下文推导纯函数', () =>
     expect(applySlashPrompt('已有说明', prompt, null)).toBe(`${prompt}\n已有说明`)
   })
 
-  it('filterExperienceTree 支持按分组名与工作内容标题精确过滤', () => {
+  it('filterExperienceTree 支持按分组名、工作内容标题与简历亮点标签三层过滤', () => {
     const tree: ExperienceContextGroupNode[] = [
       {
         id: 1,
         name: '星河科技 · 后端开发实习',
         workContents: [
-          { id: 10, title: '支付对账自动化' },
-          { id: 11, title: '订单缓存重构' }
+          {
+            id: 10,
+            title: '支付对账自动化',
+            highlights: [
+              { id: 101, label: '技术深度版' },
+              { id: 102, label: '结果导向版' }
+            ]
+          },
+          {
+            id: 11,
+            title: '订单缓存重构',
+            highlights: [{ id: 103, label: '高并发抗压版' }]
+          }
         ]
       },
       {
         id: 2,
         name: '校园竞赛项目',
-        workContents: [{ id: 20, title: '分布式调度器' }]
+        workContents: [{ id: 20, title: '分布式调度器', highlights: [] }]
       }
     ]
 
@@ -70,18 +81,46 @@ describe('composerCommands `@` 与 `/` 触发与上下文推导纯函数', () =>
       {
         id: 1,
         name: '星河科技 · 后端开发实习',
-        workContents: [{ id: 10, title: '支付对账自动化' }]
+        workContents: [
+          {
+            id: 10,
+            title: '支付对账自动化',
+            highlights: [
+              { id: 101, label: '技术深度版' },
+              { id: 102, label: '结果导向版' }
+            ]
+          }
+        ]
+      }
+    ])
+    expect(filterExperienceTree(tree, '抗压')).toEqual([
+      {
+        id: 1,
+        name: '星河科技 · 后端开发实习',
+        workContents: [
+          {
+            id: 11,
+            title: '订单缓存重构',
+            highlights: [{ id: 103, label: '高并发抗压版' }]
+          }
+        ]
       }
     ])
     expect(filterExperienceTree(tree, '星河科技')).toEqual([tree[0]])
   })
 
-  it('deriveConversationContextTags 合并 @ 引用与提案 path_names 并去重', () => {
+  it('deriveConversationContextTags 合并 @ 引用（含简历亮点）与提案 path_names 并去重', () => {
     const tree: ExperienceContextGroupNode[] = [
       {
         id: 1,
         name: '星河科技',
-        workContents: [{ id: 20, title: '支付对账自动化' }]
+        workContents: [
+          {
+            id: 20,
+            title: '支付对账自动化',
+            highlights: [{ id: 201, label: '技术深度版' }]
+          }
+        ]
       }
     ]
     const card: ConfirmationCardPayload = {
@@ -120,9 +159,14 @@ describe('composerCommands `@` 与 `/` 触发与上下文推导纯函数', () =>
       }
     ]
 
-    const tags = deriveConversationContextTags(turns, [
-      { level: 'experience_group', id: 1, name: '星河科技' }
-    ], tree)
+    const tags = deriveConversationContextTags(
+      turns,
+      [
+        { level: 'experience_group', id: 1, name: '星河科技' },
+        { level: 'resume_highlight', id: 201, name: '技术深度版' }
+      ],
+      tree
+    )
 
     expect(tags).toEqual([
       { key: 'experience_group:星河科技', label: '星河科技', level: 'experience_group' },
@@ -130,6 +174,11 @@ describe('composerCommands `@` 与 `/` 触发与上下文推导纯函数', () =>
         key: 'work_content:星河科技 › 支付对账自动化',
         label: '星河科技 › 支付对账自动化',
         level: 'work_content'
+      },
+      {
+        key: 'resume_highlight:星河科技 › 支付对账自动化 › 技术深度版',
+        label: '星河科技 › 支付对账自动化 › 技术深度版',
+        level: 'resume_highlight'
       }
     ])
   })

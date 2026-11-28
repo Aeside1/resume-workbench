@@ -1015,4 +1015,144 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
       })
     )
   })
+
+  it('支持 @ 筛选并引用三级简历亮点，单条亮点拉取失败不阻塞，发送时透传 level=resume_highlight', async () => {
+    mocked.experienceGroups.mockResolvedValue([
+      {
+        id: 10,
+        name: '星河科技',
+        type: 'internship',
+        organization: '星河科技',
+        start_date: null,
+        end_date: null,
+        description: null,
+        archived: false,
+        created_at: '',
+        updated_at: ''
+      }
+    ])
+    mocked.workContents.mockResolvedValue([
+      {
+        id: 20,
+        experience_group_id: 10,
+        title: '支付对账自动化',
+        detailed_record: null,
+        technical_materials: null,
+        result_data: null,
+        supplementary_notes: null,
+        position: 0,
+        archived: false,
+        created_at: '',
+        updated_at: ''
+      },
+      {
+        id: 21,
+        experience_group_id: 10,
+        title: '订单通知网关',
+        detailed_record: null,
+        technical_materials: null,
+        result_data: null,
+        supplementary_notes: null,
+        position: 1,
+        archived: false,
+        created_at: '',
+        updated_at: ''
+      }
+    ])
+    mocked.resumeHighlights.mockImplementation(async (_token, workId) => {
+      if (workId === 20) {
+        return [
+          {
+            id: 301,
+            work_content_id: 20,
+            label: '压测降本亮点',
+            content: '支持 6 渠道自动核对，节省每日 2 小时人力。',
+            position: 0,
+            archived: false,
+            created_at: '',
+            updated_at: ''
+          }
+        ]
+      }
+      throw new Error('单条亮点加载失败')
+    })
+    mocked.createConversation.mockResolvedValue({
+      id: 108,
+      title: '新对话',
+      title_locked: false,
+      status: 'idle',
+      active_turn_id: null,
+      has_pending_cards: false,
+      total_requests: 0,
+      total_tool_calls: 0,
+      total_input_tokens: 0,
+      total_output_tokens: 0,
+      created_at: '',
+      updated_at: '',
+      events: [],
+      turns: []
+    })
+    mocked.sendConversationMessage.mockResolvedValue({
+      conversation_id: 108,
+      turn_id: 'turn_1',
+      user_message_seq: 1,
+      status: 'running'
+    })
+    mocked.streamConversationEvents.mockImplementation(async (_token, _id, options) => {
+      options.onEvent({
+        seq: 2,
+        event_type: 'turn_end',
+        data: { turn_id: 'turn_1', has_pending_cards: false, card_count: 0, output: '已收到亮点，你希望突出哪一侧重？' }
+      })
+    })
+
+    render(<ConversationWorkspace session={mockSession} />)
+
+    const composer = screen.getByLabelText('输入消息')
+    fireEvent.change(composer, { target: { value: '请改写 @压测', selectionStart: 7 } })
+    const picker = await screen.findByRole('dialog', { name: '选择引用的经历' })
+    expect(within(picker).getByText('压测降本亮点')).toBeInTheDocument()
+    expect(within(picker).queryByText('订单通知网关')).not.toBeInTheDocument()
+
+    fireEvent.click(within(picker).getByRole('option', { name: /压测降本亮点/ }))
+    const selectedRegion = screen.getByLabelText('本轮已关联的经历')
+    expect(within(selectedRegion).getByText('压测降本亮点')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }))
+    await waitFor(() =>
+      expect(mocked.sendConversationMessage).toHaveBeenCalledWith('user-token', 108, {
+        content: '请改写',
+        context_refs: [{ level: 'resume_highlight', id: 301, name: '压测降本亮点' }]
+      })
+    )
+
+    const contextBar = await screen.findByRole('region', { name: '当前对话经历上下文' })
+    expect(within(contextBar).getByText('星河科技 › 支付对账自动化 › 压测降本亮点')).toBeInTheDocument()
+  })
+
+  it('主输入框随内容自动增高并在超出上限后切为内部滚动，清空后恢复默认高度', () => {
+    render(<ConversationWorkspace session={mockSession} />)
+    const composer = screen.getByLabelText('输入消息') as HTMLTextAreaElement
+    expect(composer).toHaveAttribute('rows', '1')
+
+    let mockScrollHeight = 132
+    Object.defineProperty(composer, 'scrollHeight', {
+      configurable: true,
+      get: () => mockScrollHeight
+    })
+
+    fireEvent.change(composer, { target: { value: '第一行\n第二行\n第三行' } })
+    expect(composer.style.height).toBe('132px')
+    expect(composer.style.overflowY).toBe('hidden')
+
+    mockScrollHeight = 320
+    fireEvent.change(composer, { target: { value: '超长多行输入\n'.repeat(12) } })
+    expect(composer.style.height).toBe('220px')
+    expect(composer.style.overflowY).toBe('auto')
+
+    mockScrollHeight = 52
+    fireEvent.change(composer, { target: { value: '' } })
+    expect(composer.style.height).toBe('52px')
+    expect(composer.style.overflowY).toBe('hidden')
+  })
 })

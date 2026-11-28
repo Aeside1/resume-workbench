@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button, CloseIcon, Input, TextArea } from '@heroui/react'
 import {
   AtSign,
@@ -18,7 +18,10 @@ import {
   removeTriggerToken,
   type SlashTaskPrompt
 } from './composerCommands'
-import type { ExperienceContextGroupNode } from './conversationState'
+import {
+  formatContextRefLabel,
+  type ExperienceContextGroupNode
+} from './conversationState'
 
 export type ConversationComposerProps = {
   centered: boolean
@@ -79,6 +82,21 @@ export function ConversationComposer({
       closeMenu()
     }
   }, [disabled])
+
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    const maxHeight = centered ? 220 : 180
+    el.style.height = 'auto'
+    const contentHeight = el.scrollHeight
+    if (contentHeight > maxHeight) {
+      el.style.height = `${maxHeight}px`
+      el.style.overflowY = 'auto'
+    } else {
+      el.style.height = contentHeight > 0 ? `${contentHeight}px` : ''
+      el.style.overflowY = 'hidden'
+    }
+  }, [value, centered, inputRef])
 
   useEffect(() => {
     if (!activeMenu) return
@@ -195,8 +213,8 @@ export function ConversationComposer({
             </div>
             <div className="conversation-picker-search">
               <Input
-                aria-label="筛选经历或工作内容"
-                placeholder="输入关键词筛选经历分组或工作内容"
+                aria-label="筛选经历、工作内容或简历亮点"
+                placeholder="输入关键词筛选经历分组、工作内容或简历亮点"
                 fullWidth
                 value={filterQuery}
                 onChange={(event) => setFilterQuery(event.target.value)}
@@ -209,7 +227,7 @@ export function ConversationComposer({
                 <p className="conversation-picker-empty">
                   {experienceTree.length === 0
                     ? '暂无可引用的已有经历，可直接输入口述内容。'
-                    : '未找到匹配的经历分组或工作内容。'}
+                    : '未找到匹配的经历分组、工作内容或简历亮点。'}
                 </p>
               ) : (
                 filteredTree.map((group) => {
@@ -244,27 +262,57 @@ export function ConversationComposer({
                           isSameRef(r, { level: 'work_content', id: work.id })
                         )
                         return (
-                          <button
-                            key={work.id}
-                            type="button"
-                            role="option"
-                            aria-selected={workSelected}
-                            className={`conversation-picker-item is-child ${workSelected ? 'is-selected' : ''}`}
-                            onClick={() =>
-                              handlePickExperienceRef({
-                                level: 'work_content',
-                                id: work.id,
-                                name: work.title
-                              })
-                            }
-                          >
-                            <FileText size={14} aria-hidden="true" className="conversation-picker-icon" />
-                            <span className="conversation-picker-item-label">{work.title}</span>
-                            <span className="conversation-picker-item-kind">工作内容</span>
-                            {workSelected && (
-                              <Check size={14} aria-hidden="true" className="conversation-picker-check" />
-                            )}
-                          </button>
+                          <div key={`wc-${work.id}`} className="conversation-picker-work">
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={workSelected}
+                              className={`conversation-picker-item is-child ${workSelected ? 'is-selected' : ''}`}
+                              onClick={() =>
+                                handlePickExperienceRef({
+                                  level: 'work_content',
+                                  id: work.id,
+                                  name: work.title
+                                })
+                              }
+                            >
+                              <FileText size={14} aria-hidden="true" className="conversation-picker-icon" />
+                              <span className="conversation-picker-item-label">{work.title}</span>
+                              <span className="conversation-picker-item-kind">工作内容</span>
+                              {workSelected && (
+                                <Check size={14} aria-hidden="true" className="conversation-picker-check" />
+                              )}
+                            </button>
+
+                            {work.highlights.map((hl) => {
+                              const hlSelected = selectedRefs.some((r) =>
+                                isSameRef(r, { level: 'resume_highlight', id: hl.id })
+                              )
+                              return (
+                                <button
+                                  key={`hl-${hl.id}`}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={hlSelected}
+                                  className={`conversation-picker-item is-grandchild ${hlSelected ? 'is-selected' : ''}`}
+                                  onClick={() =>
+                                    handlePickExperienceRef({
+                                      level: 'resume_highlight',
+                                      id: hl.id,
+                                      name: hl.label
+                                    })
+                                  }
+                                >
+                                  <Sparkles size={13} aria-hidden="true" className="conversation-picker-icon" />
+                                  <span className="conversation-picker-item-label">{hl.label}</span>
+                                  <span className="conversation-picker-item-kind">简历亮点</span>
+                                  {hlSelected && (
+                                    <Check size={14} aria-hidden="true" className="conversation-picker-check" />
+                                  )}
+                                </button>
+                              )
+                            })}
+                          </div>
                         )
                       })}
                     </div>
@@ -320,13 +368,13 @@ export function ConversationComposer({
         {selectedRefs.length > 0 && (
           <div className="conversation-selected-refs" aria-label="本轮已关联的经历">
             {selectedRefs.map((ref) => {
-              const label =
-                ref.name ??
-                (ref.level === 'experience_group' ? `经历 #${ref.id}` : `工作内容 #${ref.id}`)
+              const label = formatContextRefLabel(ref)
               return (
                 <span key={`${ref.level}:${ref.id}`} className="conversation-context-chip is-removable">
                   {ref.level === 'experience_group' ? (
                     <Briefcase size={13} aria-hidden="true" />
+                  ) : ref.level === 'resume_highlight' ? (
+                    <Sparkles size={13} aria-hidden="true" />
                   ) : (
                     <FileText size={13} aria-hidden="true" />
                   )}
@@ -353,7 +401,7 @@ export function ConversationComposer({
             <TextArea
               ref={inputRef}
               aria-label="输入消息"
-              rows={centered ? 3 : 2}
+              rows={1}
               fullWidth
               disabled={disabled}
               value={value}

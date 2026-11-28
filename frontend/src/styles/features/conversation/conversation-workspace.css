@@ -446,6 +446,16 @@
   min-width: 0;
 }
 
+.conversation-composer-field textarea {
+  resize: none;
+  line-height: 1.5;
+  min-height: 44px;
+}
+
+.conversation-blank-composer .conversation-composer-field textarea {
+  min-height: 52px;
+}
+
 .conversation-composer-tools {
   display: flex;
   flex-wrap: wrap;
@@ -540,7 +550,8 @@
   gap: 2px;
 }
 
-.conversation-picker-group {
+.conversation-picker-group,
+.conversation-picker-work {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -580,6 +591,11 @@
 
 .conversation-picker-item.is-child {
   padding-left: 26px;
+  font-size: 0.8125rem;
+}
+
+.conversation-picker-item.is-grandchild {
+  padding-left: 42px;
   font-size: 0.8125rem;
 }
 

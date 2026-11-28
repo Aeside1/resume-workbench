@@ -122,11 +122,26 @@ export function filterExperienceTree(
 
   const result: ExperienceContextGroupNode[] = []
   for (const group of tree) {
-    const groupMatched = group.name.toLowerCase().includes(q)
-    const matchedWorks = group.workContents.filter((w) => w.title.toLowerCase().includes(q))
-    if (groupMatched) {
+    if (group.name.toLowerCase().includes(q)) {
       result.push(group)
-    } else if (matchedWorks.length > 0) {
+      continue
+    }
+
+    const matchedWorks = []
+    for (const work of group.workContents) {
+      if (work.title.toLowerCase().includes(q)) {
+        matchedWorks.push(work)
+        continue
+      }
+      const matchedHighlights = work.highlights.filter((hl) =>
+        hl.label.toLowerCase().includes(q)
+      )
+      if (matchedHighlights.length > 0) {
+        matchedWorks.push({ ...work, highlights: matchedHighlights })
+      }
+    }
+
+    if (matchedWorks.length > 0) {
       result.push({ ...group, workContents: matchedWorks })
     }
   }

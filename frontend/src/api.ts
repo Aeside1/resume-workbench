@@ -67,7 +67,7 @@ export type ModelConfigInput = {
 }
 
 export type ContextRefItem = {
-  level: 'experience_group' | 'work_content'
+  level: 'experience_group' | 'work_content' | 'resume_highlight'
   id: number
   name?: string | null
 }

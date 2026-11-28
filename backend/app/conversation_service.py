@@ -34,6 +34,7 @@ from .conversation_schemas import (
 from .experience_repository import ExperienceRepository
 from .experience_service import ExperienceGroupService
 from .models import Conversation, ConversationEvent, User
+from .resume_description_repository import ResumeDescriptionRepository
 from .resume_description_service import ResumeDescriptionService
 from .resume_plan_repository import PlanReferenceRepository
 from .schemas import (
@@ -130,6 +131,7 @@ def _verify_context_refs(db: Session, user_id: int, context_refs: list[ContextRe
     if not context_refs:
         return []
     exp_repo = ExperienceRepository(db)
+    hl_repo = ResumeDescriptionRepository(db)
     verified: list[ContextRefItem] = []
     seen: set[tuple[str, int]] = set()
     for ref in context_refs:
@@ -146,6 +148,11 @@ def _verify_context_refs(db: Session, user_id: int, context_refs: list[ContextRe
             if work_content is not None:
                 seen.add(key)
                 verified.append(ContextRefItem(level="work_content", id=work_content.id, name=work_content.title))
+        elif ref.level == "resume_highlight":
+            highlight = hl_repo.highlight_for_owner(ref.id, user_id)
+            if highlight is not None:
+                seen.add(key)
+                verified.append(ContextRefItem(level="resume_highlight", id=highlight.id, name=highlight.label))
     return verified
 
 

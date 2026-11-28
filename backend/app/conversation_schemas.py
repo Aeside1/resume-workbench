@@ -27,7 +27,7 @@ class ModelConfigInput(BaseModel):
 class ContextRefItem(BaseModel):
     """对话输入框通过 @ 选中的经历上下文引用标签。"""
 
-    level: Literal["experience_group", "work_content"]
+    level: Literal["experience_group", "work_content", "resume_highlight"]
     id: int
     name: str | None = Field(default=None, max_length=200)
 
