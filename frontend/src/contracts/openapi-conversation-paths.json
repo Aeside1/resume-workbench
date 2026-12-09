@@ -22,6 +22,7 @@
   },
   "POST /api/conversations/{conversation_id}/messages": {
     "request_fields": [
+      "attachments",
       "content",
       "context_refs",
       "model_config"

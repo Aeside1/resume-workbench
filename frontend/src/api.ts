@@ -72,6 +72,19 @@ export type ContextRefItem = {
   name?: string | null
 }
 
+export type TextAttachmentInput = {
+  filename: string
+  content: string
+  size_bytes?: number
+}
+
+export type TextAttachmentView = {
+  filename: string
+  size_bytes: number
+  char_count: number
+  content: string
+}
+
 export type ConfirmationCardPayload = {
   card_id: string
   turn_id: string
@@ -130,6 +143,7 @@ export type ConversationDetailView = ConversationSummaryView & {
 export type SendMessagePayload = {
   content: string
   context_refs?: ContextRefItem[]
+  attachments?: TextAttachmentInput[]
   model_config?: ModelConfigInput | null
 }
 

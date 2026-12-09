@@ -683,6 +683,7 @@ describe('ConversationWorkspace 分层续流、@ 引用经历与 / 快捷任务�
     // 键入 / 打开快捷任务提示菜单
     fireEvent.change(composer, { target: { value: '/', selectionStart: 1 } })
     const slashMenu = await screen.findByRole('menu', { name: '快捷任务提示' })
+    expect(within(slashMenu).getByRole('menuitem', { name: /导入已有经历资料/ })).toBeInTheDocument()
     expect(within(slashMenu).getByRole('menuitem', { name: /提炼简历亮点/ })).toBeInTheDocument()
     expect(within(slashMenu).getByRole('menuitem', { name: /整理工作内容结构/ })).toBeInTheDocument()
     expect(within(slashMenu).getByRole('menuitem', { name: /准备面试讲述/ })).toBeInTheDocument()
@@ -1414,5 +1415,176 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
     expect((screen.getByLabelText('输入消息') as HTMLTextAreaElement).value).toContain(
       '面试现场口述的表达要点'
     )
+  })
+
+  it('支持通过「+」菜单上传 .md 纯文本附件、拦截非法文件、仅附件直接发送及历史折叠回看正文', async () => {
+    mocked.createConversation.mockResolvedValue({
+      id: 130,
+      title: '新对话',
+      title_locked: false,
+      status: 'idle',
+      active_turn_id: null,
+      has_pending_cards: false,
+      total_requests: 0,
+      total_tool_calls: 0,
+      total_input_tokens: 0,
+      total_output_tokens: 0,
+      created_at: '',
+      updated_at: '',
+      events: [],
+      turns: []
+    })
+    mocked.sendConversationMessage.mockResolvedValue({
+      conversation_id: 130,
+      turn_id: 'turn_import_1',
+      user_message_seq: 1,
+      status: 'running'
+    })
+    mocked.streamConversationEvents.mockImplementation(async (_token, _id, options) => {
+      options.onEvent({
+        seq: 2,
+        event_type: 'text_delta',
+        data: { turn_id: 'turn_import_1', delta: '我已阅读附件内容并完成查重，先为你整理经历分组。' }
+      })
+      options.onEvent({
+        seq: 3,
+        event_type: 'turn_end',
+        data: { turn_id: 'turn_import_1', has_pending_cards: false, card_count: 0, output: '' }
+      })
+    })
+
+    render(<ConversationWorkspace session={mockSession} />)
+
+    // 1. 「+」菜单首项为「上传纯文本文件」，点击可触发隐藏文件输入
+    fireEvent.click(screen.getByRole('button', { name: '添加到上下文' }))
+    const addMenu = await screen.findByRole('menu', { name: '添加到上下文' })
+    const uploadMenuItem = within(addMenu).getByRole('menuitem', { name: /上传纯文本文件/ })
+    expect(uploadMenuItem).toBeInTheDocument()
+
+    const fileInput = screen.getByTestId('conversation-file-input') as HTMLInputElement
+    const clickSpy = vi.spyOn(fileInput, 'click')
+    fireEvent.click(uploadMenuItem)
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+
+    // 2. 拒绝 .pdf 与超过 100 KB 文件并展示可关闭报错，不阻断继续输入
+    const badPdf = new File(['%PDF-1.4'], 'resume.pdf', { type: 'application/pdf' })
+    fireEvent.change(fileInput, { target: { files: [badPdf] } })
+    const pdfAlert = await screen.findByRole('alert')
+    expect(pdfAlert).toHaveTextContent('仅支持上传纯文本文件（.md / .markdown / .txt）')
+    fireEvent.click(screen.getByRole('button', { name: '关闭附件错误提示' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    const oversizedTxt = new File(['x'.repeat(100 * 1024 + 5)], 'huge.txt', { type: 'text/plain' })
+    fireEvent.change(fileInput, { target: { files: [oversizedTxt] } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('单个纯文本文件不能超过 100 KB')
+
+    // 3. 上传合法 .md 文件展示芯片，文本框为空时发送按钮立即可用
+    const mdContent = '# 星河科技后端实习\n- 负责支付对账规则引擎改造，日均核对 50 万笔流水。'
+    const validMd = new File([mdContent], 'internship-notes.md', { type: 'text/markdown' })
+    fireEvent.change(fileInput, { target: { files: [validMd] } })
+
+    const attachmentRegion = await screen.findByLabelText('待发送的纯文本附件')
+    expect(within(attachmentRegion).getByText('internship-notes.md')).toBeInTheDocument()
+    expect(within(attachmentRegion).getByText(`${mdContent.length} 字`)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    const sendBtn = screen.getByRole('button', { name: '发送消息' })
+    expect(sendBtn).toBeEnabled()
+
+    // 4. 仅上传附件不输入正文直接发送：附带默认导入文案与 attachments
+    fireEvent.click(sendBtn)
+    await waitFor(() =>
+      expect(mocked.sendConversationMessage).toHaveBeenCalledWith('user-token', 130, {
+        content:
+          '请阅读附件中的经历资料，先查重再按经历分组、具体工作内容、简历亮点分层分轮帮我整理导入。',
+        attachments: [
+          {
+            filename: 'internship-notes.md',
+            content: mdContent,
+            size_bytes: new TextEncoder().encode(mdContent).byteLength
+          }
+        ]
+      })
+    )
+
+    // 发送后待发附件芯片清空，消息流展示可折叠只读附件卡片
+    expect(screen.queryByLabelText('待发送的纯文本附件')).not.toBeInTheDocument()
+    const historyAttachments = await screen.findByLabelText('本条消息附带的纯文本文件')
+    expect(within(historyAttachments).getByText('internship-notes.md')).toBeInTheDocument()
+    expect(within(historyAttachments).queryByText(/日均核对 50 万笔流水/)).not.toBeInTheDocument()
+
+    // 点击「查看内容」展开纯文本正文，再点「收起」折叠
+    fireEvent.click(within(historyAttachments).getByRole('button', { name: '查看附件 internship-notes.md' }))
+    expect(within(historyAttachments).getByText(/日均核对 50 万笔流水/)).toBeInTheDocument()
+
+    fireEvent.click(within(historyAttachments).getByRole('button', { name: '收起附件 internship-notes.md' }))
+    expect(within(historyAttachments).queryByText(/日均核对 50 万笔流水/)).not.toBeInTheDocument()
+  })
+
+  it('历史对话回放正确反序列化 user_message 中的纯文本附件并支持展开查看', async () => {
+    mocked.conversations.mockResolvedValue([
+      {
+        id: 140,
+        title: '旧简历导入记录',
+        title_locked: false,
+        status: 'idle',
+        active_turn_id: null,
+        has_pending_cards: false,
+        total_requests: 1,
+        total_tool_calls: 1,
+        total_input_tokens: 100,
+        total_output_tokens: 80,
+        created_at: '',
+        updated_at: ''
+      }
+    ])
+    mocked.conversation.mockResolvedValue({
+      id: 140,
+      title: '旧简历导入记录',
+      title_locked: false,
+      status: 'idle',
+      active_turn_id: null,
+      has_pending_cards: false,
+      total_requests: 1,
+      total_tool_calls: 1,
+      total_input_tokens: 100,
+      total_output_tokens: 80,
+      created_at: '',
+      updated_at: '',
+      events: [
+        {
+          id: 1,
+          seq: 1,
+          turn_id: 'turn_1',
+          event_type: 'user_message',
+          payload: {
+            turn_id: 'turn_1',
+            content: '帮我导入这份旧简历',
+            context_refs: [],
+            attachments: [
+              {
+                filename: 'old-resume.txt',
+                size_bytes: 96,
+                char_count: 38,
+                content: '2024.06-2024.09 云帆科技后端实习：负责分布式定时任务调度重构。'
+              }
+            ]
+          },
+          created_at: ''
+        }
+      ],
+      turns: []
+    })
+
+    render(<ConversationWorkspace session={mockSession} />)
+    fireEvent.click(await screen.findByText('旧简历导入记录'))
+
+    const attachmentsRegion = await screen.findByLabelText('本条消息附带的纯文本文件')
+    expect(within(attachmentsRegion).getByText('old-resume.txt')).toBeInTheDocument()
+    expect(within(attachmentsRegion).getByText('38 字')).toBeInTheDocument()
+    expect(within(attachmentsRegion).queryByText(/分布式定时任务调度重构/)).not.toBeInTheDocument()
+
+    fireEvent.click(within(attachmentsRegion).getByRole('button', { name: '查看附件 old-resume.txt' }))
+    expect(within(attachmentsRegion).getByText(/分布式定时任务调度重构/)).toBeInTheDocument()
   })
 })

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .agent_contracts import (
     ConfirmationCardPayload,
@@ -13,6 +13,11 @@ from .agent_contracts import (
     ConversationStatus,
     DecisionChoice,
 )
+
+MAX_TEXT_ATTACHMENTS = 3
+MAX_TEXT_ATTACHMENT_BYTES = 100 * 1024
+MAX_TEXT_ATTACHMENT_CHARS = 20_000
+ALLOWED_TEXT_ATTACHMENT_EXTENSIONS = (".md", ".markdown", ".txt")
 
 
 class ModelConfigInput(BaseModel):
@@ -60,6 +65,40 @@ class ConversationRename(BaseModel):
         return cleaned
 
 
+class TextAttachmentInput(BaseModel):
+    """用户随对话消息上传的纯文本附件（仅允许 .md / .markdown / .txt）。"""
+
+    filename: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=MAX_TEXT_ATTACHMENT_CHARS)
+    size_bytes: int | None = Field(default=None, ge=1, le=MAX_TEXT_ATTACHMENT_BYTES)
+
+    @field_validator("filename")
+    @classmethod
+    def validate_filename(cls, value: str) -> str:
+        """校验纯文本附件文件名，禁止路径分隔符并限制扩展名白名单。"""
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("附件文件名不能为空")
+        if "/" in cleaned or "\\" in cleaned:
+            raise ValueError("附件文件名不能包含路径分隔符")
+        lower = cleaned.lower()
+        if not any(lower.endswith(ext) and len(lower) > len(ext) for ext in ALLOWED_TEXT_ATTACHMENT_EXTENSIONS):
+            raise ValueError("仅支持 .md、.markdown、.txt 纯文本附件")
+        return cleaned
+
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, value: str) -> str:
+        """校验纯文本附件正文，拒绝 NUL 二进制字节、空白正文及超出字节上限的内容。"""
+        if "\x00" in value:
+            raise ValueError("附件包含非法二进制字符，仅支持纯文本文件")
+        if not value.strip():
+            raise ValueError("附件内容不能为空")
+        if len(value.encode("utf-8")) > MAX_TEXT_ATTACHMENT_BYTES:
+            raise ValueError(f"单个附件大小不能超过 {MAX_TEXT_ATTACHMENT_BYTES} 字节")
+        return value
+
+
 class SendMessageRequest(BaseModel):
     """向指定对话发送用户消息的请求体。"""
 
@@ -67,6 +106,7 @@ class SendMessageRequest(BaseModel):
 
     content: str = Field(min_length=1, max_length=20000)
     context_refs: list[ContextRefItem] = Field(default_factory=list)
+    attachments: list[TextAttachmentInput] = Field(default_factory=list, max_length=MAX_TEXT_ATTACHMENTS)
     runtime_model_config: ModelConfigInput | None = Field(default=None, alias="model_config")
 
     @field_validator("content")
@@ -76,6 +116,14 @@ class SendMessageRequest(BaseModel):
         if not cleaned:
             raise ValueError("消息内容不能为空")
         return cleaned
+
+    @model_validator(mode="after")
+    def validate_total_attachment_chars(self) -> SendMessageRequest:
+        """校验单轮所有纯文本附件的总字符数不超过上限。"""
+        total_chars = sum(len(item.content) for item in self.attachments)
+        if total_chars > MAX_TEXT_ATTACHMENT_CHARS:
+            raise ValueError(f"单轮附件总字数不能超过 {MAX_TEXT_ATTACHMENT_CHARS} 字符")
+        return self
 
 
 class CardDecisionItem(BaseModel):

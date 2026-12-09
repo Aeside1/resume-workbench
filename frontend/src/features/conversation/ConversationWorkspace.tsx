@@ -5,6 +5,7 @@ import {
   Briefcase,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   FileText,
   History,
   LogIn,
@@ -16,7 +17,8 @@ import {
   api,
   type CardDecisionItem,
   type ContextRefItem,
-  type ConversationSummaryView
+  type ConversationSummaryView,
+  type TextAttachmentView
 } from '../../api'
 import { isGuestSession, type Session } from '../../session'
 import { useMediaQuery } from '../useMediaQuery'
@@ -50,6 +52,12 @@ import {
   setPersonalModelMode
 } from './modelSettings'
 import { ModelSettingsModal } from './ModelSettingsModal'
+import {
+  DEFAULT_ATTACHMENT_SEND_PROMPT,
+  formatAttachmentCharCount,
+  mergePendingAttachments,
+  parsePlainTextFile
+} from './textAttachments'
 
 const COMPACT_MEDIA_QUERY = '(max-width: 640px)'
 
@@ -117,6 +125,40 @@ function renderContextLevelIcon(level: ContextRefItem['level'], size = 12) {
   return <FileText size={size} aria-hidden="true" />
 }
 
+function UserAttachmentCard({ attachment }: { attachment: TextAttachmentView }) {
+  const [expanded, setExpanded] = useState(false)
+
+  return (
+    <div className="cc-user-attachment">
+      <div className="cc-user-attachment-head">
+        <FileText size={14} aria-hidden="true" className="cc-user-attachment-icon" />
+        <span className="cc-user-attachment-name">{attachment.filename}</span>
+        <span className="cc-user-attachment-meta">
+          {formatAttachmentCharCount(attachment.char_count)}
+        </span>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="cc-user-attachment-toggle"
+          aria-expanded={expanded}
+          aria-label={expanded ? `收起附件 ${attachment.filename}` : `查看附件 ${attachment.filename}`}
+          onPress={() => setExpanded((prev) => !prev)}
+        >
+          <span>{expanded ? '收起' : '查看内容'}</span>
+          {expanded ? (
+            <ChevronUp size={13} aria-hidden="true" />
+          ) : (
+            <ChevronDown size={13} aria-hidden="true" />
+          )}
+        </Button>
+      </div>
+      {expanded && (
+        <pre className="cc-user-attachment-body">{attachment.content}</pre>
+      )}
+    </div>
+  )
+}
+
 function TurnRow({
   turn,
   isRunningTurn,
@@ -154,6 +196,13 @@ function TurnRow({
                     {renderContextLevelIcon(ref.level)}
                     <span>{formatContextRefLabel(ref)}</span>
                   </span>
+                ))}
+              </div>
+            )}
+            {(turn.userMessage.attachments?.length ?? 0) > 0 && (
+              <div className="cc-user-attachments" aria-label="本条消息附带的纯文本文件">
+                {turn.userMessage.attachments!.map((att, idx) => (
+                  <UserAttachmentCard key={`${att.filename}-${idx}`} attachment={att} />
                 ))}
               </div>
             )}
@@ -224,6 +273,8 @@ export function ConversationWorkspace({
   const [conversation, setConversation] = useState<ConversationViewState>(createEmptyConversationState)
   const [inputValue, setInputValue] = useState('')
   const [selectedContextRefs, setSelectedContextRefs] = useState<ContextRefItem[]>([])
+  const [pendingAttachments, setPendingAttachments] = useState<TextAttachmentView[]>([])
+  const [attachmentError, setAttachmentError] = useState<string | null>(null)
   const [experienceTree, setExperienceTree] = useState<ExperienceContextGroupNode[]>([])
   const [experienceLoading, setExperienceLoading] = useState(false)
   const [isSending, setIsSending] = useState(false)
@@ -264,6 +315,11 @@ export function ConversationWorkspace({
   const restoredSessionRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null)
+  const pendingAttachmentsRef = useRef<TextAttachmentView[]>([])
+
+  useEffect(() => {
+    pendingAttachmentsRef.current = pendingAttachments
+  }, [pendingAttachments])
 
   useEffect(() => {
     lastSeqRef.current = conversation.lastSeq
@@ -432,6 +488,8 @@ export function ConversationWorkspace({
     abortActiveStream()
     setConversation(createEmptyConversationState())
     setSelectedContextRefs([])
+    setPendingAttachments([])
+    setAttachmentError(null)
     setTurnSubmitErrors({})
     setGlobalError(null)
     if (!isGuest) clearActiveConversationStorage()
@@ -443,6 +501,8 @@ export function ConversationWorkspace({
       abortActiveStream()
       setGlobalError(null)
       setSelectedContextRefs([])
+      setPendingAttachments([])
+      setAttachmentError(null)
       setTurnSubmitErrors({})
       closeHistory()
       try {
@@ -529,6 +589,43 @@ export function ConversationWorkspace({
     )
   }, [])
 
+  const handleAddFiles = useCallback(async (files: FileList | File[]) => {
+    const fileList = Array.from(files)
+    if (fileList.length === 0) return
+
+    const results = await Promise.all(fileList.map((file) => parsePlainTextFile(file)))
+    const parseErrors: string[] = []
+    const validAttachments: TextAttachmentView[] = []
+
+    for (const res of results) {
+      if (res.ok) {
+        validAttachments.push(res.attachment)
+      } else {
+        parseErrors.push(res.error)
+      }
+    }
+
+    const merged = mergePendingAttachments(pendingAttachmentsRef.current, validAttachments)
+    pendingAttachmentsRef.current = merged.attachments
+    setPendingAttachments(merged.attachments)
+
+    const allErrors = [...parseErrors, ...merged.errors]
+    setAttachmentError(allErrors.length > 0 ? allErrors.join('；') : null)
+  }, [])
+
+  const handleRemoveAttachment = useCallback((filename: string) => {
+    setPendingAttachments((prev) => {
+      const next = prev.filter((item) => item.filename !== filename)
+      pendingAttachmentsRef.current = next
+      return next
+    })
+    setAttachmentError(null)
+  }, [])
+
+  const handleClearAttachmentError = useCallback(() => {
+    setAttachmentError(null)
+  }, [])
+
   const contextTags = useMemo(
     () => deriveConversationContextTags(conversation.turns, selectedContextRefs, experienceTree),
     [conversation.turns, experienceTree, selectedContextRefs]
@@ -543,14 +640,19 @@ export function ConversationWorkspace({
 
   const handleSend = async () => {
     const trimmed = inputValue.trim()
-    if (!trimmed || inputLocked) return
+    const attachmentsSnapshot = [...pendingAttachments]
+    if ((!trimmed && attachmentsSnapshot.length === 0) || inputLocked) return
 
+    const effectiveContent = trimmed || DEFAULT_ATTACHMENT_SEND_PROMPT
     const refsSnapshot = [...selectedContextRefs]
     const modelConfig = readRuntimeModelConfigPayload()
     setGlobalError(null)
+    setAttachmentError(null)
     setIsSending(true)
     setInputValue('')
     setSelectedContextRefs([])
+    setPendingAttachments([])
+    pendingAttachmentsRef.current = []
 
     let targetConversationId = conversation.conversationId
     try {
@@ -566,8 +668,17 @@ export function ConversationWorkspace({
       }
 
       const sent = await api.sendConversationMessage(session.token, targetConversationId, {
-        content: trimmed,
+        content: effectiveContent,
         ...(refsSnapshot.length > 0 ? { context_refs: refsSnapshot } : {}),
+        ...(attachmentsSnapshot.length > 0
+          ? {
+              attachments: attachmentsSnapshot.map((item) => ({
+                filename: item.filename,
+                content: item.content,
+                size_bytes: item.size_bytes
+              }))
+            }
+          : {}),
         ...(modelConfig ? { model_config: modelConfig } : {})
       })
 
@@ -576,7 +687,12 @@ export function ConversationWorkspace({
           { ...prev, conversationId: targetConversationId },
           sent.user_message_seq,
           'user_message',
-          { turn_id: sent.turn_id, content: trimmed, context_refs: refsSnapshot },
+          {
+            turn_id: sent.turn_id,
+            content: effectiveContent,
+            context_refs: refsSnapshot,
+            attachments: attachmentsSnapshot
+          },
           sent.turn_id
         )
       )
@@ -585,6 +701,8 @@ export function ConversationWorkspace({
     } catch (err) {
       setInputValue(trimmed)
       setSelectedContextRefs(refsSnapshot)
+      setPendingAttachments(attachmentsSnapshot)
+      pendingAttachmentsRef.current = attachmentsSnapshot
       setGlobalError(formatConversationError(err, '发送消息失败，请稍后重试'))
     } finally {
       setIsSending(false)
@@ -699,6 +817,11 @@ export function ConversationWorkspace({
       onSelectRef={handleSelectContextRef}
       onToggleRef={handleToggleContextRef}
       onRemoveRef={handleRemoveContextRef}
+      pendingAttachments={pendingAttachments}
+      attachmentError={attachmentError}
+      onAddFiles={(files) => void handleAddFiles(files)}
+      onRemoveAttachment={handleRemoveAttachment}
+      onClearAttachmentError={handleClearAttachmentError}
       experienceTree={experienceTree}
       experienceLoading={experienceLoading}
       onEnsureExperienceTree={ensureExperienceTree}

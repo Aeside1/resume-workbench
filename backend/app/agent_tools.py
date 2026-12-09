@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import HTTPException
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from pydantic_ai import Agent, ModelRetry, RunContext
 from sqlalchemy.orm import Session
 
@@ -114,13 +114,24 @@ def _enqueue_proposal(
         has_next_layer=has_next_layer,
     )
     ctx.deps.pending_proposals.append(card)
+    if has_next_layer:
+        note = (
+            "提案卡片已生成（本轮结束后主输入框将锁定等待用户确认；确认后系统会自动续跑下一层）。"
+            "回复正文请保持简洁，说明卡片要点即可，严禁提出需要主输入框回答的问题。"
+        )
+    else:
+        note = (
+            "提案卡片已生成（本轮结束后主输入框将锁定等待用户确认；确认后系统将解锁主输入框交还用户）。"
+            "回复正文请保持简洁，说明卡片要点即可，严禁提出需要主输入框回答的问题。"
+        )
     return {
         "card_id": card.card_id,
         "operation": card.operation,
         "target_level": card.target_level,
         "path_names": card.path_names,
         "reference_plan_names": card.reference_plan_names,
-        "note": "提案卡片已生成，等待用户审阅并提交本轮决定后执行。",
+        "has_next_layer": card.has_next_layer,
+        "note": note,
     }
 
 
@@ -318,18 +329,63 @@ def register_agent_tools(agent: Agent[AgentTurnDeps, str]) -> None:
     @agent.tool
     def propose_experience_group(
         ctx: RunContext[AgentTurnDeps],
-        operation: ProposalOperation,
-        target_id: int | None = None,
-        name: str | None = None,
-        type: Literal["internship", "project"] | None = None,
-        organization: str | None = None,
-        start_date: str | None = None,
-        end_date: str | None = None,
-        description: str | None = None,
-        archived: bool = True,
-        has_next_layer: bool = False,
+        operation: Annotated[
+            ProposalOperation,
+            Field(description="操作类型：create（新建）、update（修改）、archive（归档/取消归档）或 delete（删除）。"),
+        ],
+        target_id: Annotated[
+            int | None,
+            Field(description="目标经历分组 ID；operation 为 update/archive/delete 时必填，create 时留空。"),
+        ] = None,
+        name: Annotated[
+            str | None,
+            Field(description="经历分组简洁名称（不超过 40 字，如「某公司 · 后端研发实习」或独立项目名）；create 时必填。"),
+        ] = None,
+        type: Annotated[
+            Literal["internship", "project"] | None,
+            Field(
+                description=(
+                    "经历类型；create 时必填。internship 表示实习或职场工作经历（同一段实习下的多个业务系统/模块应归入同一个 internship 分组下作为多条工作内容）；"
+                    "project 仅用于独立于实习/任职之外的个人、开源、科研或竞赛项目。"
+                )
+            ),
+        ] = None,
+        organization: Annotated[
+            str | None,
+            Field(description="所属公司、部门、团队或学校/组织名称（不要机械重复项目名）；不确定时留空，严禁编造。"),
+        ] = None,
+        start_date: Annotated[
+            str | None,
+            Field(description="开始日期，严格 YYYY-MM-DD 格式；不确定或未提及则留空，严禁编造。"),
+        ] = None,
+        end_date: Annotated[
+            str | None,
+            Field(description="结束日期，严格 YYYY-MM-DD 格式；至今或未提及则留空，严禁编造。"),
+        ] = None,
+        description: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "经历分组高层定位与整体职责概览，仅限 1~2 句话（建议 30~80 字）。"
+                    "严禁把具体项目的架构细节、模块拆解、CI/CD 或压测指标塞进此字段。"
+                )
+            ),
+        ] = None,
+        archived: Annotated[
+            bool,
+            Field(description="仅 operation='archive' 时生效：true 表示归档，false 表示取消归档。"),
+        ] = True,
+        has_next_layer: Annotated[
+            bool,
+            Field(
+                description=(
+                    "确认后是否自动续跑下一层（具体工作内容）。仅当上下文已有足够素材可直接生成具体工作内容卡片时才设 true；"
+                    "若用户尚未提供下一层细节，或本轮仅做分组修改/归档/删除，必须设 false 以便确认后解锁主输入框。"
+                )
+            ),
+        ] = False,
     ) -> dict[str, Any]:
-        """生成经历分组（新建/修改/归档/删除）的只读确认卡片，永不直接写库。"""
+        """生成经历分组（新建/修改/归档/删除）的只读确认卡片，永不直接写库。调用后会锁定前端主输入框等待用户提交决定。"""
         with SessionLocal() as db:
             user = _require_user(db, ctx.deps.user_id)
             exp_service = ExperienceGroupService(db, user)
@@ -408,18 +464,58 @@ def register_agent_tools(agent: Agent[AgentTurnDeps, str]) -> None:
     @agent.tool
     def propose_work_content(
         ctx: RunContext[AgentTurnDeps],
-        operation: ProposalOperation,
-        experience_group_id: int | None = None,
-        target_id: int | None = None,
-        title: str | None = None,
-        detailed_record: str | None = None,
-        technical_materials: str | None = None,
-        result_data: str | None = None,
-        supplementary_notes: str | None = None,
-        archived: bool = True,
-        has_next_layer: bool = False,
+        operation: Annotated[
+            ProposalOperation,
+            Field(description="操作类型：create（新建）、update（修改）、archive（归档/取消归档）或 delete（删除）。"),
+        ],
+        experience_group_id: Annotated[
+            int | None,
+            Field(description="所属已落库经历分组 ID；operation='create' 时必填，严禁引用本轮尚未确认新建的分组。"),
+        ] = None,
+        target_id: Annotated[
+            int | None,
+            Field(description="目标具体工作内容 ID；operation 为 update/archive/delete 时必填，create 时留空。"),
+        ] = None,
+        title: Annotated[
+            str | None,
+            Field(description="具体工作内容标题（清晰标识项目、系统模块或专项任务）；create 时必填。"),
+        ] = None,
+        detailed_record: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "白板主字段（Markdown），完整记录背景、方案、技术细节与真实成果。"
+                    "沿用用户已有格式与语气，严禁编造数字或写入「[待补充]」等占位符。"
+                )
+            ),
+        ] = None,
+        technical_materials: Annotated[
+            str | None,
+            Field(description="可选技术资料分栏；仅在用户明确要求分栏或原记录已使用该字段时填写，否则统一写入 detailed_record。"),
+        ] = None,
+        result_data: Annotated[
+            str | None,
+            Field(description="可选结果数据分栏；仅在用户明确要求分栏或原记录已使用该字段时填写，严禁编造指标。"),
+        ] = None,
+        supplementary_notes: Annotated[
+            str | None,
+            Field(description="可选补充说明分栏；仅在需要额外备注或原记录已使用该字段时填写。"),
+        ] = None,
+        archived: Annotated[
+            bool,
+            Field(description="仅 operation='archive' 时生效：true 表示归档，false 表示取消归档。"),
+        ] = True,
+        has_next_layer: Annotated[
+            bool,
+            Field(
+                description=(
+                    "确认后是否自动续跑下一层（简历亮点）。仅当用户明确要求继续提炼简历亮点且当前素材充分时才设 true；"
+                    "其他情况必须设 false 以便确认后解锁主输入框。"
+                )
+            ),
+        ] = False,
     ) -> dict[str, Any]:
-        """生成具体工作内容（新建/修改/归档/删除）的只读确认卡片，永不直接写库。"""
+        """生成具体工作内容（新建/修改/归档/删除）的只读确认卡片，永不直接写库。调用后会锁定前端主输入框等待用户提交决定。"""
         with SessionLocal() as db:
             user = _require_user(db, ctx.deps.user_id)
             exp_service = ExperienceGroupService(db, user)
@@ -498,15 +594,36 @@ def register_agent_tools(agent: Agent[AgentTurnDeps, str]) -> None:
     @agent.tool
     def propose_resume_highlight(
         ctx: RunContext[AgentTurnDeps],
-        operation: ProposalOperation,
-        work_content_id: int | None = None,
-        target_id: int | None = None,
-        label: str | None = None,
-        content: str | None = None,
-        archived: bool = True,
-        has_next_layer: bool = False,
+        operation: Annotated[
+            ProposalOperation,
+            Field(description="操作类型：create（新建）、update（修改）、archive（归档/取消归档）或 delete（删除）。"),
+        ],
+        work_content_id: Annotated[
+            int | None,
+            Field(description="所属已落库具体工作内容 ID；operation='create' 时必填，严禁引用本轮尚未确认新建的工作内容。"),
+        ] = None,
+        target_id: Annotated[
+            int | None,
+            Field(description="目标简历亮点 ID；operation 为 update/archive/delete 时必填，create 时留空。"),
+        ] = None,
+        label: Annotated[
+            str | None,
+            Field(description="简短可辨的亮点版本/角度名称（如「性能量化版」「架构治理版」）；多角度候选时应清晰区分。"),
+        ] = None,
+        content: Annotated[
+            str | None,
+            Field(description="可直接放进简历正文的精炼成果条目（通常 1~2 句，强动作、真实结果，严禁编造数字或占位符）；create 时必填。"),
+        ] = None,
+        archived: Annotated[
+            bool,
+            Field(description="仅 operation='archive' 时生效：true 表示归档，false 表示取消归档。"),
+        ] = True,
+        has_next_layer: Annotated[
+            bool,
+            Field(description="简历亮点为最底层资产，常规情况必须保持 false。"),
+        ] = False,
     ) -> dict[str, Any]:
-        """生成简历亮点（新建/修改/归档/删除）的只读确认卡片，永不直接写库。"""
+        """生成简历亮点（新建/修改/归档/删除）的只读确认卡片，永不直接写库。调用后会锁定前端主输入框等待用户提交决定。"""
         with SessionLocal() as db:
             user = _require_user(db, ctx.deps.user_id)
             exp_service = ExperienceGroupService(db, user)

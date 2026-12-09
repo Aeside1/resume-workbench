@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react'
 import { Button, CloseIcon, Input, TextArea } from '@heroui/react'
 import {
+  AlertCircle,
   ArrowUp,
   AtSign,
   Briefcase,
@@ -9,12 +10,13 @@ import {
   ChevronRight,
   Cpu,
   FileText,
+  Paperclip,
   Plus,
   Settings,
   Slash,
   Sparkles
 } from 'lucide-react'
-import type { ContextRefItem } from '../../api'
+import type { ContextRefItem, TextAttachmentView } from '../../api'
 import {
   applySlashPrompt,
   detectComposerTrigger,
@@ -31,6 +33,10 @@ import {
   DEFAULT_SYSTEM_MODEL_NAME,
   type StoredPersonalModelState
 } from './modelSettings'
+import {
+  TEXT_ATTACHMENT_ACCEPT,
+  formatAttachmentCharCount
+} from './textAttachments'
 
 export type ConversationComposerProps = {
   centered: boolean
@@ -43,6 +49,11 @@ export type ConversationComposerProps = {
   onSelectRef: (ref: ContextRefItem) => void
   onToggleRef: (ref: ContextRefItem) => void
   onRemoveRef: (ref: ContextRefItem) => void
+  pendingAttachments?: TextAttachmentView[]
+  attachmentError?: string | null
+  onAddFiles?: (files: FileList | File[]) => void
+  onRemoveAttachment?: (filename: string) => void
+  onClearAttachmentError?: () => void
   experienceTree: ExperienceContextGroupNode[]
   experienceLoading: boolean
   onEnsureExperienceTree: () => void
@@ -72,6 +83,11 @@ export function ConversationComposer({
   onSelectRef,
   onToggleRef,
   onRemoveRef,
+  pendingAttachments = [],
+  attachmentError = null,
+  onAddFiles,
+  onRemoveAttachment,
+  onClearAttachmentError,
   experienceTree,
   experienceLoading,
   onEnsureExperienceTree,
@@ -92,7 +108,10 @@ export function ConversationComposer({
   const [filterQuery, setFilterQuery] = useState('')
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<number>>(() => new Set())
   const [expandedWorkIds, setExpandedWorkIds] = useState<Set<number>>(() => new Set())
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const dragDepthRef = useRef(0)
 
   const closeMenu = () => {
     setActiveMenu(null)
@@ -161,6 +180,50 @@ export function ConversationComposer({
     setTriggerRange(null)
     setFilterQuery('')
     setActiveMenu('add')
+  }
+
+  const handleTriggerFileUpload = () => {
+    if (disabled) return
+    closeMenu()
+    fileInputRef.current?.click()
+  }
+
+  const hasDraggedFiles = (event: DragEvent<HTMLDivElement>): boolean => {
+    const types = event.dataTransfer?.types
+    if (!types) return false
+    return Array.from(types).includes('Files')
+  }
+
+  const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
+    if (disabled || !onAddFiles || !hasDraggedFiles(event)) return
+    event.preventDefault()
+    dragDepthRef.current += 1
+    setIsDraggingFiles(true)
+  }
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (disabled || !onAddFiles || !hasDraggedFiles(event)) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  }
+
+  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (disabled || !onAddFiles) return
+    event.preventDefault()
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFiles(false)
+    }
+  }
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (disabled || !onAddFiles) return
+    event.preventDefault()
+    dragDepthRef.current = 0
+    setIsDraggingFiles(false)
+    if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
+      onAddFiles(event.dataTransfer.files)
+    }
   }
 
   const handleOpenMentionFromAddMenu = () => {
@@ -276,12 +339,34 @@ export function ConversationComposer({
       )
     : []
 
+  const canSend = !disabled && (Boolean(value.trim()) || pendingAttachments.length > 0)
+
   return (
     <div
       ref={containerRef}
       className={centered ? 'conversation-blank-composer' : 'conversation-composer-shell'}
     >
       <div className="conversation-composer-inner">
+        <input
+          ref={fileInputRef}
+          type="file"
+          className="conversation-file-input"
+          data-testid="conversation-file-input"
+          aria-label="选择纯文本文件"
+          aria-hidden="true"
+          tabIndex={-1}
+          accept={TEXT_ATTACHMENT_ACCEPT}
+          multiple
+          disabled={disabled}
+          onChange={(event) => {
+            const files = event.target.files
+            if (files && files.length > 0) {
+              onAddFiles?.(files)
+            }
+            event.target.value = ''
+          }}
+        />
+
         {activeMenu === 'add' && !disabled && (
           <div
             className="conversation-picker-popover conversation-add-popover"
@@ -292,6 +377,16 @@ export function ConversationComposer({
               <span className="conversation-picker-title">添加到上下文</span>
             </div>
             <div className="conversation-picker-list">
+              <button
+                type="button"
+                role="menuitem"
+                className="conversation-picker-item conversation-add-item"
+                onClick={handleTriggerFileUpload}
+              >
+                <Paperclip size={15} aria-hidden="true" className="conversation-picker-icon" />
+                <span className="conversation-picker-item-label">上传纯文本文件</span>
+                <span className="conversation-add-shortcut" aria-hidden="true">.md / .txt</span>
+              </button>
               <button
                 type="button"
                 role="menuitem"
@@ -682,7 +777,70 @@ export function ConversationComposer({
           </div>
         )}
 
-        <div className={`conversation-composer-box ${disabled ? 'is-disabled' : ''}`}>
+        {attachmentError && (
+          <div className="conversation-attachment-error" role="alert">
+            <AlertCircle size={15} aria-hidden="true" className="conversation-attachment-error-icon" />
+            <span className="conversation-attachment-error-text">{attachmentError}</span>
+            {onClearAttachmentError && (
+              <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                className="conversation-attachment-error-close"
+                aria-label="关闭附件错误提示"
+                onPress={onClearAttachmentError}
+              >
+                <CloseIcon width={12} height={12} aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+        )}
+
+        <div
+          className={[
+            'conversation-composer-box',
+            disabled ? 'is-disabled' : '',
+            isDraggingFiles ? 'is-drag-over' : ''
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {isDraggingFiles && (
+            <div className="conversation-drop-hint" aria-live="polite">
+              <Paperclip size={14} aria-hidden="true" />
+              <span>释放以上传纯文本文件（.md / .markdown / .txt）</span>
+            </div>
+          )}
+
+          {pendingAttachments.length > 0 && (
+            <div className="conversation-pending-attachments" aria-label="待发送的纯文本附件">
+              {pendingAttachments.map((att) => (
+                <span key={att.filename} className="conversation-attachment-chip">
+                  <FileText size={13} aria-hidden="true" className="conversation-attachment-chip-icon" />
+                  <span className="conversation-attachment-chip-name">{att.filename}</span>
+                  <span className="conversation-attachment-chip-meta">
+                    {formatAttachmentCharCount(att.char_count)}
+                  </span>
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    className="conversation-context-chip-remove"
+                    aria-label={`移除附件 ${att.filename}`}
+                    isDisabled={disabled}
+                    onPress={() => onRemoveAttachment?.(att.filename)}
+                  >
+                    <CloseIcon width={12} height={12} aria-hidden="true" />
+                  </Button>
+                </span>
+              ))}
+            </div>
+          )}
+
           {selectedRefs.length > 0 && (
             <div className="conversation-selected-refs" aria-label="本轮已关联的经历">
               {selectedRefs.map((ref) => {
@@ -735,7 +893,7 @@ export function ConversationComposer({
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault()
-                  void onSend()
+                  if (canSend) void onSend()
                 }
               }}
               placeholder={placeholder}
@@ -782,7 +940,7 @@ export function ConversationComposer({
                 variant="primary"
                 className="conversation-send-btn"
                 aria-label="发送消息"
-                isDisabled={disabled || !value.trim()}
+                isDisabled={!canSend}
                 onPress={onSend}
               >
                 <ArrowUp size={16} aria-hidden="true" />

@@ -326,7 +326,19 @@ const conversationDetail = {
       seq: 1,
       turn_id: 'turn_demo',
       event_type: 'user_message',
-      payload: { turn_id: 'turn_demo', content: '请为支付对账自动化提炼简历亮点', context_refs: [] },
+      payload: {
+        turn_id: 'turn_demo',
+        content: '请为支付对账自动化提炼简历亮点',
+        context_refs: [],
+        attachments: [
+          {
+            filename: 'internship-archive-2025.md',
+            size_bytes: 260,
+            char_count: 196,
+            content: `# 星河科技实习笔记\n- 支付对账规则引擎参考链接：${LONG_TOKEN}`
+          }
+        ]
+      },
       created_at: '2026-01-01T00:00:00Z'
     },
     {
@@ -787,10 +799,17 @@ try {
       const resizeMode = await page.$eval('.conversation-composer-field textarea', (el) => getComputedStyle(el).resize)
       assert.equal(resizeMode, 'none', `${prefix}：对话输入框必须禁止手动拖拽缩放（resize=none）`)
 
-      // 1. 打开左下「+」收纳菜单，验证不越界与触控达标
+      // 1. 打开左下「+」收纳菜单，验证包含「上传纯文本文件」、不越界与触控达标
       await clickButtonByLabel('添加到上下文')
       await page.waitForSelector('.conversation-add-popover')
       await pause(120)
+      const addMenuTexts = await page.$$eval('.conversation-add-popover [role="menuitem"]', (els) =>
+        els.map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
+      )
+      assert.ok(
+        addMenuTexts[0]?.includes('上传纯文本文件'),
+        `${prefix}：「+」菜单首项应为「上传纯文本文件」，实际：${JSON.stringify(addMenuTexts)}`
+      )
       await assertNoHorizontalScroll(`${prefix} 左下 + 收纳菜单`)
       if (tier.width <= 1024) {
         const addSmall = await smallTouchTargets()
@@ -884,7 +903,18 @@ try {
       })
       await page.waitForSelector('[aria-label="快捷任务提示"]')
       await pause(150)
+      const slashMenuTexts = await page.$$eval('[aria-label="快捷任务提示"] [role="menuitem"]', (els) =>
+        els.map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
+      )
+      assert.ok(
+        slashMenuTexts[0]?.includes('导入已有经历资料'),
+        `${prefix}：快捷任务首项应为「导入已有经历资料」，实际：${JSON.stringify(slashMenuTexts)}`
+      )
       await assertNoHorizontalScroll(`${prefix} / 快捷任务菜单`)
+      if (tier.width <= 1024) {
+        const slashSmall = await smallTouchTargets()
+        assert.deepEqual(slashSmall, [], `${prefix} / 快捷任务菜单内不达 44×44 的元素：${slashSmall.join(' | ')}`)
+      }
       const baseHeight = await page.$eval('.conversation-composer-field textarea', (el) => el.getBoundingClientRect().height)
       await clickElement('.conversation-picker-item.is-slash')
       await pause(100)
@@ -952,6 +982,19 @@ try {
         const small = await smallTouchTargets()
         assert.deepEqual(small, [], `${prefix} 确认卡片内不达 44×44 的元素：${small.join(' | ')}`)
       }
+      // 校验历史消息纯文本附件卡片默认折叠、展开查看无横向溢出且触控达标
+      assert.ok(await page.$('.cc-user-attachment'), `${prefix}：历史用户消息应渲染纯文本附件折叠卡片`)
+      assert.equal(await page.$('.cc-user-attachment-body'), null, `${prefix}：历史纯文本附件默认应折叠`)
+      await clickElement('.cc-user-attachment-toggle')
+      await page.waitForSelector('.cc-user-attachment-body')
+      await pause(120)
+      await assertNoHorizontalScroll(`${prefix} 历史纯文本附件展开查看`)
+      if (tier.width <= 1024) {
+        const attSmall = await smallTouchTargets()
+        assert.deepEqual(attSmall, [], `${prefix} 历史纯文本附件展开时不达 44×44 的元素：${attSmall.join(' | ')}`)
+      }
+      await clickElement('.cc-user-attachment-toggle')
+      await pause(80)
       await page.screenshot({ path: path.join(artifacts, `${prefix}-00d-confirm-card.png`), fullPage: true })
 
       // 翻到第 2 张：修改具体工作内容 Diff 卡片（校验左右/单列对照、折叠展开、无横向溢出）

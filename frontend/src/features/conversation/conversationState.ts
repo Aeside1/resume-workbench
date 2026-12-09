@@ -6,7 +6,8 @@ import {
   type ConversationEventType,
   type ConversationStatus,
   type ConversationSummaryView,
-  type DecisionConflict
+  type DecisionConflict,
+  type TextAttachmentView
 } from '../../api'
 
 export const WORK_CONTENT_FIELD_LABELS = {
@@ -111,6 +112,7 @@ export type ConversationTurnState = {
   userMessage?: {
     content: string
     contextRefs: ContextRefItem[]
+    attachments?: TextAttachmentView[]
   }
   steps: ToolStepItem[]
   assistantText: string
@@ -274,11 +276,36 @@ export function applyConversationEvent(
         id: Number(item.id ?? 0),
         name: typeof item.name === 'string' ? item.name : null
       }))
+    const rawAttachments = Array.isArray(payload.attachments) ? payload.attachments : []
+    const attachments: TextAttachmentView[] = rawAttachments
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .map((item) => {
+        const content = typeof item.content === 'string' ? item.content : ''
+        const filename =
+          typeof item.filename === 'string' && item.filename.trim()
+            ? item.filename.trim()
+            : '未命名文档.txt'
+        const charCount =
+          typeof item.char_count === 'number' && Number.isFinite(item.char_count)
+            ? item.char_count
+            : content.length
+        const sizeBytes =
+          typeof item.size_bytes === 'number' && Number.isFinite(item.size_bytes)
+            ? item.size_bytes
+            : new TextEncoder().encode(content).byteLength
+        return {
+          filename,
+          content,
+          char_count: charCount,
+          size_bytes: sizeBytes
+        }
+      })
     nextTurns[index] = {
       ...current,
       userMessage: {
         content: String(payload.content ?? ''),
-        contextRefs
+        contextRefs,
+        attachments
       }
     }
     return {

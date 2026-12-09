@@ -5,6 +5,7 @@ import {
   applySlashPrompt,
   detectComposerTrigger,
   filterExperienceTree,
+  filterSlashPrompts,
   removeTriggerToken
 } from './composerCommands'
 import {
@@ -47,6 +48,19 @@ describe('composerCommands `@` 与 `/` 触发与上下文推导纯函数', () =>
       `补充背景 ${prompt}`
     )
     expect(applySlashPrompt('已有说明', prompt, null)).toBe(`${prompt}\n已有说明`)
+  })
+
+  it('SLASH_TASK_PROMPTS 首位为「导入已有经历资料」且支持按关键词筛选', () => {
+    expect(SLASH_TASK_PROMPTS[0]).toMatchObject({
+      id: 'import',
+      title: '导入已有经历资料'
+    })
+    expect(SLASH_TASK_PROMPTS[0].description).toContain('.md / .txt')
+    expect(SLASH_TASK_PROMPTS[0].prompt).toContain('查重')
+
+    expect(filterSlashPrompts('导入').map((item) => item.id)).toEqual(['import'])
+    expect(filterSlashPrompts('import').map((item) => item.id)).toEqual(['import'])
+    expect(filterSlashPrompts('纯文本').map((item) => item.id)).toEqual(['import'])
   })
 
   it('filterExperienceTree 支持按分组名、工作内容标题与简历亮点标签三层过滤', () => {

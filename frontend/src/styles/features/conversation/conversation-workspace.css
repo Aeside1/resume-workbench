@@ -430,6 +430,37 @@
   gap: 8px;
 }
 
+.conversation-file-input {
+  display: none;
+}
+
+.conversation-attachment-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 12px;
+  background: var(--danger-soft);
+  color: var(--danger-soft-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.conversation-attachment-error-icon {
+  flex: none;
+}
+
+.conversation-attachment-error-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.conversation-attachment-error-close {
+  flex: none;
+}
+
 .conversation-composer-box {
   display: flex;
   flex-direction: column;
@@ -438,7 +469,7 @@
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface);
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
 
 .conversation-composer-box:focus-within {
@@ -446,8 +477,64 @@
   box-shadow: 0 0 0 1px var(--accent);
 }
 
+.conversation-composer-box.is-drag-over {
+  border-color: var(--accent);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface));
+}
+
 .conversation-composer-box.is-disabled {
   opacity: 0.72;
+}
+
+.conversation-drop-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.conversation-pending-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.conversation-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-secondary);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.conversation-attachment-chip-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.conversation-attachment-chip-name {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.conversation-attachment-chip-meta {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .conversation-composer-field {
@@ -588,6 +675,83 @@
     min-width: 22px;
     padding: 0;
   }
+
+  .cc-user-attachment-toggle {
+    height: 28px;
+    min-height: 28px;
+    padding: 0 8px;
+  }
+}
+
+/* 历史消息纯文本附件折叠回看卡片 */
+
+.cc-user-attachments {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cc-user-attachment {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.cc-user-attachment-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  min-width: 0;
+}
+
+.cc-user-attachment-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.cc-user-attachment-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.cc-user-attachment-meta {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.cc-user-attachment-toggle {
+  flex: none;
+  gap: 4px;
+}
+
+.cc-user-attachment-body {
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--separator);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-height: 280px;
+  overflow-y: auto;
+  text-align: left;
 }
 
 .conversation-selected-refs {
@@ -647,8 +811,8 @@
 }
 
 .conversation-add-popover {
-  width: min(260px, 100%);
-  max-width: 260px;
+  width: min(290px, 100%);
+  max-width: 290px;
 }
 
 .conversation-add-shortcut {
@@ -1078,8 +1242,8 @@
   }
 
   .conversation-add-popover {
-    width: min(260px, 100%);
-    max-width: 260px;
+    width: min(290px, 100%);
+    max-width: 290px;
   }
 
   .model-settings-footer {

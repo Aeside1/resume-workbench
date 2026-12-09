@@ -12,6 +12,13 @@ export type SlashTaskPrompt = {
  */
 export const SLASH_TASK_PROMPTS: readonly SlashTaskPrompt[] = [
   {
+    id: 'import',
+    title: '导入已有经历资料',
+    description: '上传 .md / .txt 纯文本文件或粘贴旧简历、笔记，由 Agent 查重并分层拆解导入',
+    prompt:
+      '请阅读我提供的已有经历资料（上传的纯文本文件或下方粘贴内容），先对照我现有的经历资产查重，再按经历分组、具体工作内容、简历亮点的顺序分轮生成确认卡片帮我导入。'
+  },
+  {
     id: 'highlights',
     title: '提炼简历亮点',
     description: '基于经历与工作内容，生成几版不同侧重的简历亮点',
