@@ -396,6 +396,7 @@ const measurements = []
 
 /** 全局只开一个页面：每档宽度前重置 localStorage 与视口 */
 const page = await browser.newPage()
+await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }])
 page.setDefaultTimeout(15000)
 page.on('pageerror', (error) => errors.push(error.message))
 
@@ -782,19 +783,81 @@ try {
       }
     })
 
-    await check(`${prefix} 输入框 @ 引用经历（含三级亮点）与 / 快捷任务：禁止手动拖拽、不越界、触控达标`, async () => {
+    await check(`${prefix} 输入框「+」菜单、三层可折叠经历树与快捷任务：禁止手动拖拽、不越界、触控达标`, async () => {
       const resizeMode = await page.$eval('.conversation-composer-field textarea', (el) => getComputedStyle(el).resize)
       assert.equal(resizeMode, 'none', `${prefix}：对话输入框必须禁止手动拖拽缩放（resize=none）`)
 
-      await clickButtonByLabel('@ 引用经历')
+      // 1. 打开左下「+」收纳菜单，验证不越界与触控达标
+      await clickButtonByLabel('添加到上下文')
+      await page.waitForSelector('.conversation-add-popover')
+      await pause(120)
+      await assertNoHorizontalScroll(`${prefix} 左下 + 收纳菜单`)
+      if (tier.width <= 1024) {
+        const addSmall = await smallTouchTargets()
+        assert.deepEqual(addSmall, [], `${prefix} + 收纳菜单打开时不达 44×44 的元素：${addSmall.join(' | ')}`)
+      }
+
+      // 2. 点击「引用经历」进入三层可折叠树，验证默认折叠
+      await page.evaluate(() => {
+        const item = [...document.querySelectorAll('.conversation-add-popover [role="menuitem"]')].find((el) =>
+          (el.textContent || '').includes('引用经历')
+        )
+        item?.click()
+      })
       await page.waitForSelector('[aria-label="选择引用的经历"]')
       await pause(150)
-      await assertNoHorizontalScroll(`${prefix} @ 经历选择器浮层`)
+      await assertNoHorizontalScroll(`${prefix} @ 经历选择器浮层（折叠态）`)
       if (tier.width <= 1024) {
         const small = await smallTouchTargets()
-        assert.deepEqual(small, [], `${prefix} @ 选择器打开时不达 44×44 的元素：${small.join(' | ')}`)
+        assert.deepEqual(small, [], `${prefix} @ 选择器默认折叠时不达 44×44 的元素：${small.join(' | ')}`)
       }
+
+      assert.equal(
+        await page.$('.conversation-picker-item.is-child'),
+        null,
+        `${prefix}：无搜索词时工作内容默认应处于折叠态`
+      )
+      assert.equal(
+        await page.$('.conversation-picker-item.is-grandchild'),
+        null,
+        `${prefix}：无搜索词时三级简历亮点默认应处于折叠态`
+      )
+
+      // 3. 点击顶层分组展开箭头，验证物理隔离（不误选分组）且展开工作内容
+      await clickElement('.conversation-tree-row.is-group .conversation-tree-toggle')
+      await page.waitForSelector('.conversation-picker-item.is-child')
+      await pause(120)
+      assert.equal(
+        await page.$('.conversation-selected-refs'),
+        null,
+        `${prefix}：点击分组展开箭头不得误触发选中分组`
+      )
+      assert.equal(
+        await page.$('.conversation-picker-item.is-grandchild'),
+        null,
+        `${prefix}：仅展开分组时三级简历亮点仍应保持折叠`
+      )
+
+      // 4. 点击工作内容展开箭头，验证展开三级亮点且不误选工作内容，校验触控与横向溢出
+      await clickElement('.conversation-tree-row.is-child .conversation-tree-toggle')
       await page.waitForSelector('.conversation-picker-item.is-grandchild')
+      await pause(120)
+      assert.equal(
+        await page.$('.conversation-selected-refs'),
+        null,
+        `${prefix}：点击工作内容展开箭头不得误触发选中工作内容`
+      )
+      await assertNoHorizontalScroll(`${prefix} @ 经历选择器浮层（三层展开态）`)
+      if (tier.width <= 1024) {
+        const expandedSmall = await smallTouchTargets()
+        assert.deepEqual(
+          expandedSmall,
+          [],
+          `${prefix} @ 选择器三层展开时不达 44×44 的元素：${expandedSmall.join(' | ')}`
+        )
+      }
+
+      // 5. 点击选中三级简历亮点
       await clickElement('.conversation-picker-item.is-grandchild')
       await page.waitForSelector('.conversation-selected-refs .conversation-context-chip')
       await pause(120)
@@ -809,7 +872,16 @@ try {
       await clickElement('.conversation-context-chip-remove')
       await pause(100)
 
-      await clickButtonByLabel('/ 快捷任务')
+      // 6. 通过左下「+」收纳菜单打开「快捷任务」
+      await clickButtonByLabel('添加到上下文')
+      await page.waitForSelector('.conversation-add-popover')
+      await pause(100)
+      await page.evaluate(() => {
+        const item = [...document.querySelectorAll('.conversation-add-popover [role="menuitem"]')].find((el) =>
+          (el.textContent || '').includes('快捷任务')
+        )
+        item?.click()
+      })
       await page.waitForSelector('[aria-label="快捷任务提示"]')
       await pause(150)
       await assertNoHorizontalScroll(`${prefix} / 快捷任务菜单`)
@@ -833,7 +905,7 @@ try {
         el.dispatchEvent(new Event('input', { bubbles: true }))
       })
 
-      // 检查对话框工具条内「选择对话模型」浮层与「配置 API Key 与模型」跳转
+      // 7. 检查紧邻「+」右侧的轻量模型胶囊浮层与「配置 API Key 与模型」跳转
       await clickElement('.conversation-model-trigger')
       await page.waitForSelector('[aria-label="选择对话模型"]')
       await pause(150)

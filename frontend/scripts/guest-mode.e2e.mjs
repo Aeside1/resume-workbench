@@ -33,6 +33,7 @@ const browser = await puppeteer.launch({
   defaultViewport: { width: 1440, height: 1100 }
 })
 const page = await browser.newPage()
+await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }])
 page.setDefaultTimeout(15000)
 
 const pageErrors = []

@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button, CloseIcon, Input, TextArea } from '@heroui/react'
 import {
+  ArrowUp,
   AtSign,
   Briefcase,
   Check,
   ChevronDown,
+  ChevronRight,
   Cpu,
   FileText,
-  SendHorizontal,
+  Plus,
   Settings,
   Slash,
   Sparkles
@@ -53,7 +55,7 @@ export type ConversationComposerProps = {
   onSend: () => void
 }
 
-type ActiveMenu = 'mention' | 'slash' | 'model' | null
+type ActiveMenu = 'add' | 'mention' | 'slash' | 'model' | null
 
 function isSameRef(a: ContextRefItem, b: Pick<ContextRefItem, 'level' | 'id'>): boolean {
   return a.level === b.level && a.id === b.id
@@ -88,6 +90,8 @@ export function ConversationComposer({
     end: number
   } | null>(null)
   const [filterQuery, setFilterQuery] = useState('')
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<number>>(() => new Set())
+  const [expandedWorkIds, setExpandedWorkIds] = useState<Set<number>>(() => new Set())
   const containerRef = useRef<HTMLDivElement | null>(null)
 
   const closeMenu = () => {
@@ -97,7 +101,10 @@ export function ConversationComposer({
   }
 
   useEffect(() => {
-    if (disabled && (activeMenu === 'mention' || activeMenu === 'slash')) {
+    if (
+      disabled &&
+      (activeMenu === 'add' || activeMenu === 'mention' || activeMenu === 'slash')
+    ) {
       closeMenu()
     }
   }, [disabled, activeMenu])
@@ -145,24 +152,27 @@ export function ConversationComposer({
     }
   }, [activeMenu])
 
-  const handleToggleMentionMenu = () => {
+  const handleToggleAddMenu = () => {
     if (disabled) return
-    if (activeMenu === 'mention') {
+    if (activeMenu === 'add') {
       closeMenu()
       return
     }
+    setTriggerRange(null)
+    setFilterQuery('')
+    setActiveMenu('add')
+  }
+
+  const handleOpenMentionFromAddMenu = () => {
+    if (disabled) return
     setTriggerRange(null)
     setFilterQuery('')
     setActiveMenu('mention')
     onEnsureExperienceTree()
   }
 
-  const handleToggleSlashMenu = () => {
+  const handleOpenSlashFromAddMenu = () => {
     if (disabled) return
-    if (activeMenu === 'slash') {
-      closeMenu()
-      return
-    }
     setTriggerRange(null)
     setFilterQuery('')
     setActiveMenu('slash')
@@ -177,6 +187,24 @@ export function ConversationComposer({
     setTriggerRange(null)
     setFilterQuery('')
     setActiveMenu('model')
+  }
+
+  const toggleGroupExpanded = (groupId: number) => {
+    setExpandedGroupIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(groupId)) next.delete(groupId)
+      else next.add(groupId)
+      return next
+    })
+  }
+
+  const toggleWorkExpanded = (workId: number) => {
+    setExpandedWorkIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(workId)) next.delete(workId)
+      else next.add(workId)
+      return next
+    })
   }
 
   const handleTextChange = (nextValue: string, cursorPos: number) => {
@@ -220,6 +248,7 @@ export function ConversationComposer({
     inputRef.current?.focus()
   }
 
+  const isFiltering = filterQuery.trim().length > 0
   const filteredTree = filterExperienceTree(experienceTree, filterQuery)
   const filteredPrompts = filterSlashPrompts(filterQuery)
 
@@ -253,6 +282,40 @@ export function ConversationComposer({
       className={centered ? 'conversation-blank-composer' : 'conversation-composer-shell'}
     >
       <div className="conversation-composer-inner">
+        {activeMenu === 'add' && !disabled && (
+          <div
+            className="conversation-picker-popover conversation-add-popover"
+            role="menu"
+            aria-label="添加到上下文"
+          >
+            <div className="conversation-picker-head">
+              <span className="conversation-picker-title">添加到上下文</span>
+            </div>
+            <div className="conversation-picker-list">
+              <button
+                type="button"
+                role="menuitem"
+                className="conversation-picker-item conversation-add-item"
+                onClick={handleOpenMentionFromAddMenu}
+              >
+                <AtSign size={15} aria-hidden="true" className="conversation-picker-icon" />
+                <span className="conversation-picker-item-label">引用经历</span>
+                <span className="conversation-add-shortcut" aria-hidden="true">@</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="conversation-picker-item conversation-add-item"
+                onClick={handleOpenSlashFromAddMenu}
+              >
+                <Slash size={15} aria-hidden="true" className="conversation-picker-icon" />
+                <span className="conversation-picker-item-label">快捷任务</span>
+                <span className="conversation-add-shortcut" aria-hidden="true">/</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeMenu === 'mention' && !disabled && (
           <div
             className="conversation-picker-popover"
@@ -294,87 +357,182 @@ export function ConversationComposer({
                   const groupSelected = selectedRefs.some((r) =>
                     isSameRef(r, { level: 'experience_group', id: group.id })
                   )
+                  const hasWorks = group.workContents.length > 0
+                  const groupExpanded =
+                    hasWorks && (isFiltering || expandedGroupIds.has(group.id))
+
                   return (
                     <div key={group.id} className="conversation-picker-group">
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={groupSelected}
-                        className={`conversation-picker-item is-group ${groupSelected ? 'is-selected' : ''}`}
-                        onClick={() =>
-                          handlePickExperienceRef({
-                            level: 'experience_group',
-                            id: group.id,
-                            name: group.name
-                          })
-                        }
-                      >
-                        <Briefcase size={15} aria-hidden="true" className="conversation-picker-icon" />
-                        <span className="conversation-picker-item-label">{group.name}</span>
-                        <span className="conversation-picker-item-kind">经历分组</span>
-                        {groupSelected && (
-                          <Check size={14} aria-hidden="true" className="conversation-picker-check" />
+                      <div className="conversation-tree-row is-group">
+                        {hasWorks ? (
+                          <button
+                            type="button"
+                            className="conversation-tree-toggle"
+                            aria-expanded={groupExpanded}
+                            aria-label={groupExpanded ? `折叠 ${group.name}` : `展开 ${group.name}`}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              toggleGroupExpanded(group.id)
+                            }}
+                          >
+                            {groupExpanded ? (
+                              <ChevronDown size={14} aria-hidden="true" />
+                            ) : (
+                              <ChevronRight size={14} aria-hidden="true" />
+                            )}
+                          </button>
+                        ) : (
+                          <span className="conversation-tree-toggle-spacer" aria-hidden="true" />
                         )}
-                      </button>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={groupSelected}
+                          className={`conversation-picker-item is-group ${groupSelected ? 'is-selected' : ''}`}
+                          onClick={() =>
+                            handlePickExperienceRef({
+                              level: 'experience_group',
+                              id: group.id,
+                              name: group.name
+                            })
+                          }
+                        >
+                          <Briefcase size={15} aria-hidden="true" className="conversation-picker-icon" />
+                          <span className="conversation-picker-item-label">{group.name}</span>
+                          <span className="conversation-picker-item-kind">
+                            {hasWorks ? `${group.workContents.length} 项工作` : '经历分组'}
+                          </span>
+                          {groupSelected && (
+                            <Check size={14} aria-hidden="true" className="conversation-picker-check" />
+                          )}
+                        </button>
+                      </div>
 
-                      {group.workContents.map((work) => {
-                        const workSelected = selectedRefs.some((r) =>
-                          isSameRef(r, { level: 'work_content', id: work.id })
-                        )
-                        return (
-                          <div key={`wc-${work.id}`} className="conversation-picker-work">
-                            <button
-                              type="button"
-                              role="option"
-                              aria-selected={workSelected}
-                              className={`conversation-picker-item is-child ${workSelected ? 'is-selected' : ''}`}
-                              onClick={() =>
-                                handlePickExperienceRef({
-                                  level: 'work_content',
-                                  id: work.id,
-                                  name: work.title
-                                })
-                              }
-                            >
-                              <FileText size={14} aria-hidden="true" className="conversation-picker-icon" />
-                              <span className="conversation-picker-item-label">{work.title}</span>
-                              <span className="conversation-picker-item-kind">工作内容</span>
-                              {workSelected && (
-                                <Check size={14} aria-hidden="true" className="conversation-picker-check" />
-                              )}
-                            </button>
+                      {groupExpanded &&
+                        group.workContents.map((work) => {
+                          const workSelected = selectedRefs.some((r) =>
+                            isSameRef(r, { level: 'work_content', id: work.id })
+                          )
+                          const hasHighlights = work.highlights.length > 0
+                          const workExpanded =
+                            hasHighlights && (isFiltering || expandedWorkIds.has(work.id))
 
-                            {work.highlights.map((hl) => {
-                              const hlSelected = selectedRefs.some((r) =>
-                                isSameRef(r, { level: 'resume_highlight', id: hl.id })
-                              )
-                              return (
+                          return (
+                            <div key={`wc-${work.id}`} className="conversation-picker-work">
+                              <div className="conversation-tree-row is-child">
+                                {hasHighlights ? (
+                                  <button
+                                    type="button"
+                                    className="conversation-tree-toggle"
+                                    aria-expanded={workExpanded}
+                                    aria-label={
+                                      workExpanded ? `折叠 ${work.title}` : `展开 ${work.title}`
+                                    }
+                                    onClick={(event) => {
+                                      event.stopPropagation()
+                                      toggleWorkExpanded(work.id)
+                                    }}
+                                  >
+                                    {workExpanded ? (
+                                      <ChevronDown size={14} aria-hidden="true" />
+                                    ) : (
+                                      <ChevronRight size={14} aria-hidden="true" />
+                                    )}
+                                  </button>
+                                ) : (
+                                  <span
+                                    className="conversation-tree-toggle-spacer"
+                                    aria-hidden="true"
+                                  />
+                                )}
                                 <button
-                                  key={`hl-${hl.id}`}
                                   type="button"
                                   role="option"
-                                  aria-selected={hlSelected}
-                                  className={`conversation-picker-item is-grandchild ${hlSelected ? 'is-selected' : ''}`}
+                                  aria-selected={workSelected}
+                                  className={`conversation-picker-item is-child ${workSelected ? 'is-selected' : ''}`}
                                   onClick={() =>
                                     handlePickExperienceRef({
-                                      level: 'resume_highlight',
-                                      id: hl.id,
-                                      name: hl.label
+                                      level: 'work_content',
+                                      id: work.id,
+                                      name: work.title
                                     })
                                   }
                                 >
-                                  <Sparkles size={13} aria-hidden="true" className="conversation-picker-icon" />
-                                  <span className="conversation-picker-item-label">{hl.label}</span>
-                                  <span className="conversation-picker-item-kind">简历亮点</span>
-                                  {hlSelected && (
-                                    <Check size={14} aria-hidden="true" className="conversation-picker-check" />
+                                  <FileText
+                                    size={14}
+                                    aria-hidden="true"
+                                    className="conversation-picker-icon"
+                                  />
+                                  <span className="conversation-picker-item-label">
+                                    {work.title}
+                                  </span>
+                                  <span className="conversation-picker-item-kind">
+                                    {hasHighlights
+                                      ? `${work.highlights.length} 条亮点`
+                                      : '工作内容'}
+                                  </span>
+                                  {workSelected && (
+                                    <Check
+                                      size={14}
+                                      aria-hidden="true"
+                                      className="conversation-picker-check"
+                                    />
                                   )}
                                 </button>
-                              )
-                            })}
-                          </div>
-                        )
-                      })}
+                              </div>
+
+                              {workExpanded &&
+                                work.highlights.map((hl) => {
+                                  const hlSelected = selectedRefs.some((r) =>
+                                    isSameRef(r, { level: 'resume_highlight', id: hl.id })
+                                  )
+                                  return (
+                                    <div
+                                      key={`hl-${hl.id}`}
+                                      className="conversation-tree-row is-grandchild"
+                                    >
+                                      <span
+                                        className="conversation-tree-toggle-spacer is-grandchild-spacer"
+                                        aria-hidden="true"
+                                      />
+                                      <button
+                                        type="button"
+                                        role="option"
+                                        aria-selected={hlSelected}
+                                        className={`conversation-picker-item is-grandchild ${hlSelected ? 'is-selected' : ''}`}
+                                        onClick={() =>
+                                          handlePickExperienceRef({
+                                            level: 'resume_highlight',
+                                            id: hl.id,
+                                            name: hl.label
+                                          })
+                                        }
+                                      >
+                                        <Sparkles
+                                          size={13}
+                                          aria-hidden="true"
+                                          className="conversation-picker-icon"
+                                        />
+                                        <span className="conversation-picker-item-label">
+                                          {hl.label}
+                                        </span>
+                                        <span className="conversation-picker-item-kind">
+                                          简历亮点
+                                        </span>
+                                        {hlSelected && (
+                                          <Check
+                                            size={14}
+                                            aria-hidden="true"
+                                            className="conversation-picker-check"
+                                          />
+                                        )}
+                                      </button>
+                                    </div>
+                                  )
+                                })}
+                            </div>
+                          )
+                        })}
                     </div>
                   )
                 })
@@ -524,42 +682,46 @@ export function ConversationComposer({
           </div>
         )}
 
-        {selectedRefs.length > 0 && (
-          <div className="conversation-selected-refs" aria-label="本轮已关联的经历">
-            {selectedRefs.map((ref) => {
-              const label = formatContextRefLabel(ref)
-              return (
-                <span key={`${ref.level}:${ref.id}`} className="conversation-context-chip is-removable">
-                  {ref.level === 'experience_group' ? (
-                    <Briefcase size={13} aria-hidden="true" />
-                  ) : ref.level === 'resume_highlight' ? (
-                    <Sparkles size={13} aria-hidden="true" />
-                  ) : (
-                    <FileText size={13} aria-hidden="true" />
-                  )}
-                  <span className="conversation-context-chip-text">{label}</span>
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="ghost"
-                    className="conversation-context-chip-remove"
-                    aria-label={`移除引用 ${label}`}
-                    isDisabled={disabled}
-                    onPress={() => onRemoveRef(ref)}
+        <div className={`conversation-composer-box ${disabled ? 'is-disabled' : ''}`}>
+          {selectedRefs.length > 0 && (
+            <div className="conversation-selected-refs" aria-label="本轮已关联的经历">
+              {selectedRefs.map((ref) => {
+                const label = formatContextRefLabel(ref)
+                return (
+                  <span
+                    key={`${ref.level}:${ref.id}`}
+                    className="conversation-context-chip is-removable"
                   >
-                    <CloseIcon width={12} height={12} aria-hidden="true" />
-                  </Button>
-                </span>
-              )
-            })}
-          </div>
-        )}
+                    {ref.level === 'experience_group' ? (
+                      <Briefcase size={13} aria-hidden="true" />
+                    ) : ref.level === 'resume_highlight' ? (
+                      <Sparkles size={13} aria-hidden="true" />
+                    ) : (
+                      <FileText size={13} aria-hidden="true" />
+                    )}
+                    <span className="conversation-context-chip-text">{label}</span>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="conversation-context-chip-remove"
+                      aria-label={`移除引用 ${label}`}
+                      isDisabled={disabled}
+                      onPress={() => onRemoveRef(ref)}
+                    >
+                      <CloseIcon width={12} height={12} aria-hidden="true" />
+                    </Button>
+                  </span>
+                )
+              })}
+            </div>
+          )}
 
-        <div className="conversation-composer-row">
           <div className="conversation-composer-field">
             <TextArea
               ref={inputRef}
               aria-label="输入消息"
+              className="conversation-composer-textarea"
               rows={1}
               fullWidth
               disabled={disabled}
@@ -579,56 +741,54 @@ export function ConversationComposer({
               placeholder={placeholder}
             />
           </div>
-          <Button
-            isIconOnly
-            variant="primary"
-            aria-label="发送消息"
-            isDisabled={disabled || !value.trim()}
-            onPress={onSend}
-          >
-            <SendHorizontal size={16} aria-hidden="true" />
-          </Button>
-        </div>
 
-        <div className="conversation-composer-tools" aria-label="输入辅助工具">
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label="@ 引用经历"
-            aria-expanded={activeMenu === 'mention'}
-            isDisabled={disabled}
-            onPress={handleToggleMentionMenu}
-          >
-            <AtSign size={14} aria-hidden="true" />
-            <span>引用经历</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label="/ 快捷任务"
-            aria-expanded={activeMenu === 'slash'}
-            isDisabled={disabled}
-            onPress={handleToggleSlashMenu}
-          >
-            <Slash size={14} aria-hidden="true" />
-            <span>快捷任务</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="conversation-model-trigger"
-            aria-label={`选择对话模型，当前：${activeModelName}`}
-            aria-expanded={activeMenu === 'model'}
-            isDisabled={isRunning}
-            onPress={handleToggleModelMenu}
-          >
-            <Cpu size={14} aria-hidden="true" />
-            <span className="conversation-model-trigger-name">{activeModelName}</span>
-            <span className="conversation-model-trigger-badge">
-              {isUsingCustomModel ? '个人' : '默认'}
-            </span>
-            <ChevronDown size={13} aria-hidden="true" />
-          </Button>
+          <div className="conversation-composer-bar" aria-label="输入控制栏">
+            <div className="conversation-composer-bar-left">
+              <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                className="conversation-add-trigger"
+                aria-label="添加到上下文"
+                aria-haspopup="menu"
+                aria-expanded={activeMenu === 'add'}
+                isDisabled={disabled}
+                onPress={handleToggleAddMenu}
+              >
+                <Plus size={16} aria-hidden="true" />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="conversation-model-trigger"
+                aria-label={`选择对话模型，当前：${activeModelName}`}
+                aria-expanded={activeMenu === 'model'}
+                isDisabled={isRunning}
+                onPress={handleToggleModelMenu}
+              >
+                {isUsingCustomModel ? (
+                  <Sparkles size={14} aria-hidden="true" className="conversation-model-trigger-icon" />
+                ) : (
+                  <Cpu size={14} aria-hidden="true" className="conversation-model-trigger-icon" />
+                )}
+                <span className="conversation-model-trigger-name">{activeModelName}</span>
+                <ChevronDown size={13} aria-hidden="true" className="conversation-model-trigger-chevron" />
+              </Button>
+            </div>
+
+            <div className="conversation-composer-bar-right">
+              <Button
+                isIconOnly
+                variant="primary"
+                className="conversation-send-btn"
+                aria-label="发送消息"
+                isDisabled={disabled || !value.trim()}
+                onPress={onSend}
+              >
+                <ArrowUp size={16} aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

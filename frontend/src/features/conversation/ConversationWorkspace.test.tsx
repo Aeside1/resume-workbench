@@ -608,7 +608,7 @@ describe('ConversationWorkspace 分层续流、@ 引用经历与 / 快捷任务�
     // 键入 @支付 唤起并过滤经历树
     fireEvent.change(composer, { target: { value: '帮我提炼 @支付', selectionStart: 8 } })
     const picker = await screen.findByRole('dialog', { name: '选择引用的经历' })
-    expect(within(picker).getByText('支付对账自动化')).toBeInTheDocument()
+    expect(await within(picker).findByText('支付对账自动化')).toBeInTheDocument()
     expect(within(picker).queryByText('订单通知网关')).not.toBeInTheDocument()
 
     // 选中工作内容并移除触发词，保留自然空格方便继续输入，标签支持发送前移除
@@ -617,12 +617,18 @@ describe('ConversationWorkspace 分层续流、@ 引用经历与 / 快捷任务�
     const selectedRegion = screen.getByLabelText('本轮已关联的经历')
     expect(within(selectedRegion).getByText('支付对账自动化')).toBeInTheDocument()
 
-    // 移除后再通过工具栏按钮重新选中
+    // 移除后再通过左下「+」收纳菜单重新打开并展开选择
     fireEvent.click(within(selectedRegion).getByRole('button', { name: '移除引用 支付对账自动化' }))
     expect(screen.queryByLabelText('本轮已关联的经历')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: '@ 引用经历' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加到上下文' }))
+    const addMenu = await screen.findByRole('menu', { name: '添加到上下文' })
+    fireEvent.click(within(addMenu).getByRole('menuitem', { name: /引用经历/ }))
+
     const picker2 = await screen.findByRole('dialog', { name: '选择引用的经历' })
+    // 默认折叠，先点分组展开箭头再选中工作内容
+    expect(within(picker2).queryByRole('option', { name: /支付对账自动化/ })).not.toBeInTheDocument()
+    fireEvent.click(within(picker2).getByRole('button', { name: '展开 星河科技' }))
     fireEvent.click(within(picker2).getByRole('option', { name: /支付对账自动化/ }))
 
     fireEvent.click(screen.getByRole('button', { name: '发送消息' }))
@@ -1111,7 +1117,7 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
     const composer = screen.getByLabelText('输入消息')
     fireEvent.change(composer, { target: { value: '请改写 @压测', selectionStart: 7 } })
     const picker = await screen.findByRole('dialog', { name: '选择引用的经历' })
-    expect(within(picker).getByText('压测降本亮点')).toBeInTheDocument()
+    expect(await within(picker).findByText('压测降本亮点')).toBeInTheDocument()
     expect(within(picker).queryByText('订单通知网关')).not.toBeInTheDocument()
 
     fireEvent.click(within(picker).getByRole('option', { name: /压测降本亮点/ }))
@@ -1197,7 +1203,7 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
       />
     )
     const trigger = screen.getByRole('button', { name: '选择对话模型，当前：deepseek-v4.1-flash' })
-    expect(trigger).toHaveTextContent('默认')
+    expect(trigger).toHaveTextContent('deepseek-v4.1-flash')
     fireEvent.click(trigger)
 
     const modelDialog = await screen.findByRole('dialog', { name: '选择对话模型' })
@@ -1225,7 +1231,7 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
     )
 
     const customTrigger = screen.getByRole('button', { name: '选择对话模型，当前：gpt-4o-mini' })
-    expect(customTrigger).toHaveTextContent('个人')
+    expect(customTrigger).toHaveTextContent('gpt-4o-mini')
     fireEvent.click(customTrigger)
 
     const picker = await screen.findByRole('dialog', { name: '选择对话模型' })
@@ -1253,13 +1259,160 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
     const picker2 = await screen.findByRole('dialog', { name: '选择对话模型' })
     fireEvent.click(within(picker2).getByRole('option', { name: /DeepSeek · deepseek-v4\.1-flash/ }))
 
-    expect(screen.getByRole('button', { name: '选择对话模型，当前：deepseek-v4.1-flash' })).toHaveTextContent('默认')
+    expect(screen.getByRole('button', { name: '选择对话模型，当前：deepseek-v4.1-flash' })).toHaveTextContent(
+      'deepseek-v4.1-flash'
+    )
     fireEvent.change(screen.getByLabelText('输入消息'), { target: { value: '用系统默认测试' } })
     fireEvent.click(screen.getByRole('button', { name: '发送消息' }))
     await waitFor(() =>
       expect(mocked.sendConversationMessage).toHaveBeenLastCalledWith('user-token', 120, {
         content: '用系统默认测试'
       })
+    )
+  })
+
+  it('左下「+」收纳菜单支持打开「引用经历」三层可折叠树与「快捷任务」，展开箭头物理隔离不误选且搜索自动展开', async () => {
+    mocked.experienceGroups.mockResolvedValue([
+      {
+        id: 10,
+        name: '星河科技',
+        type: 'internship',
+        organization: '星河科技',
+        start_date: null,
+        end_date: null,
+        description: null,
+        archived: false,
+        created_at: '',
+        updated_at: ''
+      }
+    ])
+    mocked.workContents.mockResolvedValue([
+      {
+        id: 20,
+        experience_group_id: 10,
+        title: '支付对账自动化',
+        detailed_record: null,
+        technical_materials: null,
+        result_data: null,
+        supplementary_notes: null,
+        position: 0,
+        archived: false,
+        created_at: '',
+        updated_at: ''
+      },
+      {
+        id: 21,
+        experience_group_id: 10,
+        title: '订单通知网关',
+        detailed_record: null,
+        technical_materials: null,
+        result_data: null,
+        supplementary_notes: null,
+        position: 1,
+        archived: false,
+        created_at: '',
+        updated_at: ''
+      }
+    ])
+    mocked.resumeHighlights.mockImplementation(async (_token, workId) => {
+      if (workId === 20) {
+        return [
+          {
+            id: 301,
+            work_content_id: 20,
+            label: '压测降本亮点',
+            content: '支持 6 渠道自动核对。',
+            position: 0,
+            archived: false,
+            created_at: '',
+            updated_at: ''
+          }
+        ]
+      }
+      return []
+    })
+
+    render(<ConversationWorkspace session={mockSession} />)
+
+    // 1. 点击左下「+」打开收纳菜单，点击「引用经历」
+    const addTrigger = screen.getByRole('button', { name: '添加到上下文' })
+    expect(addTrigger).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(addTrigger)
+
+    const addMenu = await screen.findByRole('menu', { name: '添加到上下文' })
+    expect(within(addMenu).getByRole('menuitem', { name: /引用经历/ })).toBeInTheDocument()
+    expect(within(addMenu).getByRole('menuitem', { name: /快捷任务/ })).toBeInTheDocument()
+    fireEvent.click(within(addMenu).getByRole('menuitem', { name: /引用经历/ }))
+
+    const picker = await screen.findByRole('dialog', { name: '选择引用的经历' })
+    await waitFor(() =>
+      expect(within(picker).getByRole('option', { name: /星河科技/ })).toBeInTheDocument()
+    )
+
+    // 2. 默认折叠：顶层经历分组可见，工作内容与简历亮点默认收起
+    expect(within(picker).queryByRole('option', { name: /支付对账自动化/ })).not.toBeInTheDocument()
+    expect(within(picker).queryByRole('option', { name: /订单通知网关/ })).not.toBeInTheDocument()
+    expect(within(picker).queryByRole('option', { name: /压测降本亮点/ })).not.toBeInTheDocument()
+
+    // 3. 点击分组展开箭头：展开工作内容且严禁误选分组本身
+    const groupToggle = within(picker).getByRole('button', { name: '展开 星河科技' })
+    expect(groupToggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(groupToggle)
+
+    expect(within(picker).getByRole('button', { name: '折叠 星河科技' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
+    expect(within(picker).getByRole('option', { name: /支付对账自动化/ })).toBeInTheDocument()
+    expect(within(picker).getByRole('option', { name: /订单通知网关/ })).toBeInTheDocument()
+    expect(within(picker).queryByRole('option', { name: /压测降本亮点/ })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('本轮已关联的经历')).not.toBeInTheDocument()
+
+    // 4. 点工作内容展开箭头：展开三级简历亮点且不误选工作内容
+    const workToggle = within(picker).getByRole('button', { name: '展开 支付对账自动化' })
+    fireEvent.click(workToggle)
+
+    expect(within(picker).getByRole('button', { name: '折叠 支付对账自动化' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
+    expect(within(picker).getByRole('option', { name: /压测降本亮点/ })).toBeInTheDocument()
+    expect(screen.queryByLabelText('本轮已关联的经历')).not.toBeInTheDocument()
+
+    // 5. 先手动折叠回初始态，输入搜索关键词应自动展开命中路径，清空后恢复折叠态
+    fireEvent.click(within(picker).getByRole('button', { name: '折叠 支付对账自动化' }))
+    fireEvent.click(within(picker).getByRole('button', { name: '折叠 星河科技' }))
+    expect(within(picker).queryByRole('option', { name: /支付对账自动化/ })).not.toBeInTheDocument()
+
+    const searchInput = within(picker).getByLabelText('筛选经历、工作内容或简历亮点')
+    fireEvent.change(searchInput, { target: { value: '压测' } })
+    expect(within(picker).getByRole('option', { name: /星河科技/ })).toBeInTheDocument()
+    expect(within(picker).getByRole('option', { name: /支付对账自动化/ })).toBeInTheDocument()
+    expect(within(picker).getByRole('option', { name: /压测降本亮点/ })).toBeInTheDocument()
+    expect(within(picker).queryByRole('option', { name: /订单通知网关/ })).not.toBeInTheDocument()
+
+    // 清空搜索恢复原折叠态
+    fireEvent.change(searchInput, { target: { value: '' } })
+    expect(within(picker).queryByRole('option', { name: /支付对账自动化/ })).not.toBeInTheDocument()
+    expect(within(picker).queryByRole('option', { name: /压测降本亮点/ })).not.toBeInTheDocument()
+
+    // 6. 逐层展开并选中三级简历亮点
+    fireEvent.click(within(picker).getByRole('button', { name: '展开 星河科技' }))
+    fireEvent.click(within(picker).getByRole('button', { name: '展开 支付对账自动化' }))
+    fireEvent.click(within(picker).getByRole('option', { name: /压测降本亮点/ }))
+
+    const selectedRegion = screen.getByLabelText('本轮已关联的经历')
+    expect(within(selectedRegion).getByText('压测降本亮点')).toBeInTheDocument()
+
+    // 7. 通过「+」收纳菜单打开「快捷任务」并填入引导文案
+    fireEvent.click(screen.getByRole('button', { name: '添加到上下文' }))
+    const addMenu2 = await screen.findByRole('menu', { name: '添加到上下文' })
+    fireEvent.click(within(addMenu2).getByRole('menuitem', { name: /快捷任务/ }))
+
+    const slashMenu = await screen.findByRole('menu', { name: '快捷任务提示' })
+    fireEvent.click(within(slashMenu).getByRole('menuitem', { name: /准备面试讲述/ }))
+    expect((screen.getByLabelText('输入消息') as HTMLTextAreaElement).value).toContain(
+      '面试现场口述的表达要点'
     )
   })
 })

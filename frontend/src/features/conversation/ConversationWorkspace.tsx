@@ -685,7 +685,7 @@ export function ConversationWorkspace({
     ? '请先完成并提交本轮确认卡片的决定'
     : isBusyRunning
       ? 'Agent 正在回复中，请稍候...'
-      : '输入消息（支持 @ 引用已有经历、/ 快捷任务），Enter 发送、Shift+Enter 换行'
+      : '描述你的经历或工作细节，输入 @ 引用经历、/ 快捷任务'
 
   const renderComposer = (centered: boolean) => (
     <ConversationComposer
