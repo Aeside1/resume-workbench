@@ -1,8 +1,8 @@
-# ADR 002: 废除多工作区隔离，领域模型扁平化至用户账号
+# ADR 001: 废除多工作区隔离，领域模型扁平化至用户账号
 
 - **状态（Status）**：Accepted（已确认）
 - **日期（Date）**：2026-09-12
-- **关联文档**：[CONTEXT.md](../CONTEXT.md)、[ADR 005](005-resume-plan-reference-model-and-archive-boundary.md)
+- **关联文档**：[CONTEXT.md](../CONTEXT.md)、[ADR 003](003-resume-plan-reference-and-archive-model.md)
 
 ---
 
@@ -11,7 +11,7 @@
 早期原型引入了「工作区（Workspace）」作为用户数据的容器层。实际推敲发现：
 
 1. **违背个人履历的心智模型**：个人的过往工作与项目履历是唯一连续的事实集合，求职者不会为了投递不同方向而分裂出多个工作区重复录入同一段经历。
-2. **多方向差异表达归简历方案**：面向不同岗位的差异化组合由「多条简历亮点 + 多份简历方案」承接（见 [ADR 005](005-resume-plan-reference-model-and-archive-boundary.md)），不应在资产层割裂。
+2. **多方向差异表达归简历方案**：面向不同岗位的差异化组合由「多条简历亮点 + 多份简历方案」承接（见 [ADR 003](003-resume-plan-reference-and-archive-model.md)），不应在资产层割裂。
 3. **过早抽象**：多工作区属于多租户/团队协作抽象，徒增 UI 切换负担与全链路 `workspace_id` 参数穿透。
 
 ## 2. 决策要点（Decisions）

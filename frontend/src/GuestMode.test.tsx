@@ -27,7 +27,7 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe('游客工作台（未登录只读示例内容，ADR 008）', () => {
+describe('游客工作台（未登录只读示例内容，ADR 002）', () => {
   it('首次访问直接落到游客工作台，不出现登录表单', async () => {
     render(<App />)
 

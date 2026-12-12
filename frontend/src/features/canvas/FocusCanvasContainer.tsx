@@ -81,7 +81,7 @@ export function FocusCanvasContainer({
    * 「具体工作内容」之间（落在整页最底部的话，要用一次大纲得先滚到底）。
    *
    * 这里用 ResizeObserver 量容器内容盒，而不是再写一条媒体查询：同一个窗口宽度下
-   * 侧栏开合会改变内容区宽度，「窗口宽」不是可用宽（ADR 010 §2.3）。
+   * 侧栏开合会改变内容区宽度，「窗口宽」不是可用宽（ADR 006 §2.3）。
    * 无 ResizeObserver（如 jsdom 的默认套）时保持宽屏形态。
    */
   const [isCompactCanvas, setIsCompactCanvas] = useState(false)
@@ -457,7 +457,7 @@ export function FocusCanvasContainer({
     >
       {toast.ToastPortal}
       {zenWorkContent ? (
-        /* Zen 展开时区域内替画布（ADR 004 §2.1）。入场 / 退场共用一套参数（04l / 04m）；
+        /* Zen 展开时区域内替画布（ADR 005 §2.3）。入场 / 退场共用一套参数（04l / 04m）；
            退场是「动完才提交」，所以这里接动画结束回调。
            key 必须写：两个分支都是 motion.div，没有 key 时 React 会把同一个 DOM 节点
            复用到新分支上（元素类型相同、位置相同），而 framer 的 initial 只在「首次挂载」

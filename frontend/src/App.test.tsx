@@ -10,7 +10,7 @@ vi.mock('./api', async () => (await import('./test/apiMock')).apiModuleMock())
 const mocked = vi.mocked(api)
 
 /**
- * 认证页已不是默认入口（ADR 008）：未登录先落到游客工作台，
+ * 认证页已不是默认入口（ADR 002）：未登录先落到游客工作台，
  * 从侧栏底部的「登录 / 注册」进入认证页。
  */
 function renderAppAtAuth() {
@@ -43,7 +43,7 @@ describe('认证后的工作台', () => {
 
     await waitFor(() => expect(screen.getByText('new@example.com')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: '退出登录' }))
-    // 退出登录回到游客工作台，而不是回到登录页（ADR 008 §2.1）
+    // 退出登录回到游客工作台，而不是回到登录页（ADR 002 §2.1）
     await waitFor(() => expect(screen.getByText('示例内容 · 只读')).toBeInTheDocument())
     expect(screen.queryByRole('heading', { name: '登录工作台' })).not.toBeInTheDocument()
   })
@@ -231,7 +231,7 @@ describe('认证后的工作台', () => {
     expect(within(breadcrumb).getByText('第一项')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '返回画布' })).toBeInTheDocument()
 
-    // 就地编辑大标题 → 页头末级实时更新（ADR 004 §2.3）
+    // 就地编辑大标题 → 页头末级实时更新（ADR 005 §2.3）
     fireEvent.change(within(zenRegion).getByLabelText('工作项大标题'), { target: { value: '第一项（改）' } })
     await waitFor(() => expect(within(breadcrumb).getByText('第一项（改）')).toBeInTheDocument())
 
@@ -275,7 +275,7 @@ describe('认证后的工作台', () => {
 })
 
 
-describe('身份切换（ADR 008 §2.4）', () => {
+describe('身份切换（ADR 002 §2.4）', () => {
   it('退出登录清空工作台状态：账号里的经历不会带进游客态', async () => {
     const group = { id: 10, user_id: 1, name: '账号专属经历', type: 'project' as const, organization: null, start_date: null, end_date: null, description: null, archived: false, created_at: '', updated_at: '' }
     mocked.login.mockResolvedValue({ token: 'token', user: { id: 1, email: 'privacy@example.com' } })

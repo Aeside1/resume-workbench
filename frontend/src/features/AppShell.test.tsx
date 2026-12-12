@@ -198,7 +198,7 @@ describe('AppShell 侧栏折叠（04h）', () => {
   })
 })
 
-describe('AppShell 游客态（ADR 008）', () => {
+describe('AppShell 游客态（ADR 002）', () => {
   it('游客身份名片与「登录 / 注册」入口取代退出登录', () => {
     const onRequestAuth = vi.fn()
     render(
@@ -231,7 +231,7 @@ describe('AppShell 游客态（ADR 008）', () => {
   })
 })
 
-describe('AppShell 窄屏（issue 19 / ADR 010）', () => {
+describe('AppShell 窄屏（issue 19 / ADR 006）', () => {
   afterEach(() => {
     restoreMatchMedia()
     cleanup()

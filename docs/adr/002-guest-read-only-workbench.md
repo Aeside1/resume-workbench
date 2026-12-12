@@ -1,8 +1,8 @@
-# ADR 008: 未登录先入工作台，游客态只读示例内容
+# ADR 002: 免登录游客工作台（前端静态只读示例）
 
-- **状态（Status）**：Accepted（已确认；2.0 游客默认落地页按 [ADR 011](011-conversation-centric-workbench.md) §2.9 调整为对话页登录引导）
+- **状态（Status）**：Accepted（已确认）
 - **日期（Date）**：2026-10-21
-- **关联文档**：[CONTEXT.md](../CONTEXT.md)、[ADR 002](002-retire-workspaces-flatten-to-user.md)、[ADR 005](005-resume-plan-reference-model-and-archive-boundary.md)、[ADR 011](011-conversation-centric-workbench.md)
+- **关联文档**：[CONTEXT.md](../CONTEXT.md)、[ADR 001](001-flatten-domain-to-user.md)、[ADR 003](003-resume-plan-reference-and-archive-model.md)、[ADR 007](007-conversation-console-and-confirmation-cards.md)
 
 ---
 
@@ -15,7 +15,7 @@
 ### 2.1 认证不再是入口闸门
 
 - 无 session 时直接进入**游客工作台**，认证页降级为按需入口（支持「先以游客身份继续」返回）；登录后进入账号工作台，退出登录回到游客工作台。
-- 2.0 架构下，游客默认先到达对话页看到登录引导，其余模块按本 ADR 呈现只读示例（见 [ADR 011](011-conversation-centric-workbench.md) §2.9）。
+- 2.0 架构下，游客默认先到达对话页看到「登录后使用 Agent 对话」引导与登录入口，工作台概览、经历内容与简历方案按本 ADR 呈现只读示例与登录门禁。
 
 ### 2.2 游客态仅展示前端内置只读示例
 
@@ -27,15 +27,14 @@
 
 简历方案的组合、编排、文稿与留档依赖服务端账号与持久化，游客态仅展示登录引导，不渲染方案列表与创建入口。
 
-### 2.4 与「账号即工作台」的关系
+### 2.4 与「账号即工作台」的关系及身份切换
 
-沿用 [ADR 002](002-retire-workspaces-flatten-to-user.md)：用户账号仍是唯一的服务端工作空间。游客工作台没有服务端身份，不是 `User`，也不是账号内的第二个工作区，仅是前端静态只读展示层。
+沿用 [ADR 001](001-flatten-domain-to-user.md)：用户账号仍是唯一的服务端工作空间。游客工作台没有服务端身份，不是 `User`，也不是账号内的第二个工作区，仅是前端静态只读展示层；登录 / 退出切换身份时整壳重挂，防止跨身份状态残留。
 
-### 2.5 数据源分派与身份隔离
+### 2.5 数据源分派与只读下发
 
 - 数据层按认证态分派：已登录走 HTTP 后端，游客态走只读示例数据源（拒绝一切写操作与方案请求），页面组件保持同一接口签名；
-- 只读能力由外层下发 `readOnly` 在界面层隐藏编辑入口，而非允许点击后再报错；
-- 登录 / 退出切换身份时整壳重挂，防止跨身份状态残留。
+- 只读能力由外层下发 `readOnly` 在界面层隐藏编辑入口，而非允许点击后再报错。
 
 ## 3. 影响（Consequences）
 

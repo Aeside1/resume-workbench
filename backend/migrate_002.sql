@@ -1,4 +1,4 @@
--- ADR 002: 迁移经历分组外键至 user_id 并清理 workspaces 表
+-- ADR 001: 迁移经历分组外键至 user_id 并清理 workspaces 表
 ALTER TABLE experience_groups ADD COLUMN IF NOT EXISTS user_id INTEGER;
 
 -- 将旧的工作区 owner_id 回填到经历分组的 user_id

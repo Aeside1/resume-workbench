@@ -20,7 +20,7 @@ export const FOCUS_ENTER_TO: TargetAndTransition = { opacity: 1, y: 0 }
 /**
  * 专注退场：0.16s、向上 8px 淡出。
  *
- * 退场**动完才提交关闭**（卸载写作区、解锁视口、页头换回），见 ADR 007 §2.6：
+ * 退场**动完才提交关闭**（卸载写作区、解锁视口、页头换回），见 ADR 005 §2.5：
  * 反过来（先提交再播退场）会让退场层失去专注形态的原点，位置会跳。
  */
 export const FOCUS_EXIT_TRANSITION: Transition = { duration: 0.16, ease: EASE_OUT_SMOOTH }

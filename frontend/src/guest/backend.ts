@@ -9,7 +9,7 @@ const readOnly = (..._args: never[]): Promise<never> =>
 const planLocked = (..._args: never[]): Promise<never> =>
   Promise.reject(new ApiError('简历方案需要登录后使用', 401))
 
-/** 游客态只读数据源：读示例内容，写一律拒绝（ADR 008）。 */
+/** 游客态只读数据源：读示例内容，写一律拒绝（ADR 002）。 */
 export function createGuestBackend(): Backend {
   return {
     me: async () => GUEST_SESSION.user,

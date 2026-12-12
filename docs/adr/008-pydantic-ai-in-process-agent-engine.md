@@ -1,14 +1,14 @@
-# ADR 009: 采用 Pydantic AI 作为 Agent 引擎（进程内隐式循环）
+# ADR 008: 采用 Pydantic AI 作为进程内低约束 Agent 引擎
 
 - **状态（Status）**：Accepted（已确认）
 - **日期（Date）**：2026-10-22
-- **关联文档**：[CONTEXT.md](../CONTEXT.md)、[ARCHITECTURE.md](../ARCHITECTURE.md)、[ADR 011](011-conversation-centric-workbench.md)
+- **关联文档**：[ARCHITECTURE.md](../ARCHITECTURE.md)、[ADR 007](007-conversation-console-and-confirmation-cards.md)
 
 ---
 
 ## 1. 背景（Context）
 
-2.0 确立「Agent 主导梳理与撰写经历资产、用户审阅确认」的主路径（[ADR 011](011-conversation-centric-workbench.md)），对 Agent 运行时提出七项硬约束：
+2.0 的对话式经历整理主路径（[ADR 007](007-conversation-console-and-confirmation-cards.md)）对后端 Agent 运行时提出七项硬约束：
 
 1. **多轮工具循环**：支持模型自主读取上下文与调用提案工具，而非单次文本补全；
 2. **多协议模型兼容**：同时支持 OpenAI 兼容协议（DeepSeek 等）、Anthropic、Gemini 等；
@@ -16,7 +16,7 @@
 4. **流式事件输出**：文本增量、工具调用与提案事件映射为浏览器 SSE；
 5. **强类型结构化提案**：支持 schema 校验与自动重试；
 6. **单进程自托管**：部署环境为单台 2C-2G 云服务器（Docker Compose + Python/FastAPI 单体），不另起运行时或重型编排基础设施；
-7. **低约束循环**：控制流归模型自主决定，代码只负责工具面、预算与输出契约，不预先写死状态图。
+7. **低约束循环**：控制流归模型自主决定，代码只提供工具面、预算与输出契约，不预先写死状态图。
 
 ## 2. 决策要点（Decisions）
 
@@ -32,15 +32,14 @@
 - 系统默认提供 DeepSeek；用户可自带 API Key / 模型 / 接口地址，自备配置**仅保存在浏览器本地**，请求时经 HTTPS 附带，后端仅在本次运行内存中使用，不落库、不记日志；
 - 跨供应商容灾采用 `FallbackModel`（随库升级复核兼容形态）。
 
-### 2.3 提案闸门：Agent 无直接写库权限
+### 2.3 提案闸门：Agent 无直接写库与 shell 能力
 
-- Agent 仅持有**读取工具**（直接执行）与**提案工具**（产出只读确认卡片，不写库）；
-- 正式写入一律在用户确认后经现有 REST 接口执行，复用既有鉴权、校验与引用守卫；
-- 因此无需框架级 durable interrupt（一轮交付提案即结束，确认属独立请求），暂不使用 deferred tools。
+- Agent 仅挂载经历资产层的读取工具与提案工具（具体读写范围与审批流见 [ADR 007](007-conversation-console-and-confirmation-cards.md) §2.3、§2.4），不提供文件读写或 shell 执行能力；
+- 正式写入在用户确认后经现有 REST 接口完成，因此无需框架级 durable interrupt（一轮交付提案即结束，确认属独立请求），暂不使用 deferred tools。
 
 ### 2.4 会话与长任务：会话表 + 事件表，不引入第二套基础设施
 
-- 对话消息通过 `ModelMessagesTypeAdapter` 序列化持久化至 PostgreSQL 会话表（历史永久保留，未确认提案随对话保留而不进资产表）；
+- 对话消息通过 `ModelMessagesTypeAdapter` 序列化持久化至 PostgreSQL 会话表；
 - 单轮运行可能长于单次 HTTP 连接：在 FastAPI 进程内以 `asyncio` 后台任务驱动流式运行并将事件追加写入事件表，前端断线后按 `session_id` 重放恢复；
 - 接受“进程重启仅中断正在运行的当前轮、按轮次边界恢复”的代价，**不引入 Temporal / DBOS / Redis** 等额外组件。
 
@@ -49,10 +48,9 @@
 - 压缩仅作用于发往模型的请求窗口，**永不删除或改写数据库保存的完整对话历史**，统一经 Pydantic AI 的 `ProcessHistory` 钩子接入以保持可替换性；
 - **分阶段策略**：2.0 首轮（issue `#10`）先采用 Pydantic AI 官方生态默认压缩兜底防溢出；面向简历整理场景的自建两级压缩（裁剪早期读取工具大体积返回体 + 完整轮次边界滚动摘要）单拆为 issue `#21`，完成后通过同一 `ProcessHistory` 边界平滑替换。
 
-### 2.6 单一通用 Agent 与精简工具面
+### 2.6 单一通用 Agent
 
-- 工具面严格限定于经历资产层的读取与提案操作（具体范围与交互见 [ADR 011](011-conversation-centric-workbench.md) §2.5、§2.6），不开放简历方案，不提供文件工具或 shell 执行（系统不接管原始资料，见 [ADR 011](011-conversation-centric-workbench.md) §2.2）；
-- 全站只有一个通用 Agent，由模型自主理解对话意图，不按入口拆分子 Agent 或路由 Profile；快捷操作仅注入任务提示词，不切换循环与工具集合，意图误解由确认卡片兜底。
+全站只维护一个通用 Agent，由模型自主理解对话意图，不按入口拆分子 Agent 或路由 Profile；快捷操作仅注入任务提示词，不切换循环与工具集合，意图误解由确认卡片（[ADR 007](007-conversation-console-and-confirmation-cards.md) §2.5）兜底。
 
 ## 3. 候选方案与取舍（Alternatives Considered）
 

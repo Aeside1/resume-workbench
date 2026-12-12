@@ -45,7 +45,7 @@ _Avoid_：聊天窗口、临时会话
 **确认卡片（Confirmation Card）**：Agent 提出经历资产写入操作（新建、修改、归档、删除）时在对话中生成的只读审阅提案，属于对话历史的一部分而不直接写库；用户对每张卡片选择「反馈 / 拒绝 / 确认」并在本轮全部选定后统一提交执行。
 _Avoid_：审批单、草稿卡片、内联编辑框
 
-**游客工作台（Guest Workspace）**：未登录访客看到的**只读示例工作台**。它没有服务端身份，不是用户，也不是账号内的第二个工作区：对话页仅展示登录引导，其他模块内容为前端内置的静态示例，不可编辑、不写浏览器存储、也不读服务端数据。见 [ADR 008](adr/008-guest-workbench-read-only-samples.md)、[ADR 011](adr/011-conversation-centric-workbench.md)。
+**游客工作台（Guest Workspace）**：未登录访客看到的**只读示例工作台**。它没有服务端身份，不是用户，也不是账号内的第二个工作区：对话页仅展示登录引导，其他模块内容为前端内置的静态示例，不可编辑、不写浏览器存储、也不读服务端数据。见 [ADR 002](adr/002-guest-read-only-workbench.md)、[ADR 007](adr/007-conversation-console-and-confirmation-cards.md)。
 _Avoid_：访客账号、匿名用户、本地工作区、第二个工作区
 
 
@@ -64,7 +64,7 @@ User
     └── PlanArchive[*]（方案留档：修订 / 导出）
 ```
 
-游客工作台不在这张拓扑里：它是前端渲染的一份只读示例，没有 `User`，也不参与任何数据写入（见 [ADR 008](adr/008-guest-workbench-read-only-samples.md)）。
+游客工作台不在这张拓扑里：它是前端渲染的一份只读示例，没有 `User`，也不参与任何数据写入（见 [ADR 002](adr/002-guest-read-only-workbench.md)）。
 
 ## 核心业务边界
 
