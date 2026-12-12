@@ -1,6 +1,6 @@
 # ADR 010: 自适应与弹性布局（推翻「第一阶段仅面向桌面宽屏」）
 
-- **状态（Status）**：Accepted（已确认；§2.4 中左侧导航两行规则随 [ADR 011](011-conversation-centric-workbench.md) 全局导航迁至顶栏而退役）
+- **状态（Status）**：Accepted（已确认；原左侧导航两条窄屏让位规则随 [ADR 011](011-conversation-centric-workbench.md) 全局导航迁至顶栏而退役）
 - **日期（Date）**：2026-10-25
 - **关联文档**：[ADR 001](001-ui-redesign-workbench-and-focus-canvas.md)（§2.3 被本 ADR 取代）、[ADR 005](005-resume-plan-reference-model-and-archive-boundary.md)、[ADR 011](011-conversation-centric-workbench.md)
 
@@ -38,12 +38,13 @@
 
 | 栏位 | 让位条件 | 让位方式 |
 | --- | --- | --- |
-| ~~左侧导航~~（已随 [ADR 011](011-conversation-centric-workbench.md) 退役） | ~~窗口 < 1280 / ≤ 640~~ | ~~图标条 / 顶部条滑出面板~~（2.0 全局导航迁至顶栏，顶栏窄屏形态随对话壳实现） |
 | 经历画布右侧大纲 | 内容区 < 1024 | 移至「经历概况」与「具体工作内容」之间（不落页底，保持导航可达） |
 | 方案编辑器右侧历史版本 | 窗口 ≤ 1024 | 转为右侧滑出的非模态浮层（保持 [ADR 005](005-resume-plan-reference-model-and-archive-boundary.md) §2.5 非模态口径） |
 | 列表页卡片栅格 | 容器 < 320 起单列 | `auto-fill` 自适应分列，铺满内容区不封顶 |
-| 工作项卡片操作排 | 内容区 < 1024 换行；< 640 竖排 | 避免与标题争抢同行 |
+| 具体工作内容卡片操作排 | 内容区 < 1024 换行；< 640 竖排 | 避免与标题争抢同行 |
 | 正文列 | 任意宽度 | 保证可用宽度 ≥ 320，不足即触发上表让位而非继续挤压 |
+
+> 原左侧导航的两条让位规则（窗口 < 1280 收成图标条、≤ 640 转为顶部条滑出面板）已随 [ADR 011](011-conversation-centric-workbench.md) 全局导航迁至顶栏而退役，顶栏窄屏形态随对话壳实现。
 
 ### 2.5 手指可达性与动态视口高度
 
