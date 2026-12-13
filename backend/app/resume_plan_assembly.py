@@ -1,4 +1,4 @@
-"""简历方案的读时装配（ADR 005 §2.3）。
+"""简历方案的读时装配（ADR 003 §2.3）。
 
 装配是纯函数：输入方案（含经历块、条目与解析到的资产），产出结构化大纲与 Markdown 文稿；
 结果不落库。方案编辑器的中栏编排视图、`/document` 与切片 05 的导出快照共用本模块，
@@ -12,13 +12,13 @@ from datetime import date
 from .models import PlanItem, ResumePlan
 
 
-# 板块固定枚举（ADR 005 §2.1）：实习经历在前，项目经历在后
+# 板块固定枚举（ADR 003 §2.1）：实习经历在前，项目经历在后
 SECTIONS: tuple[tuple[str, str], ...] = (("internship", "实习经历"), ("project", "项目经历"))
 
 MISSING_SOURCE_LABEL = "引用已失效"
 MISSING_HIGHLIGHT_LABEL = "待选简历亮点"
 
-# 方案留档的两类来源（ADR 005 §2.3）
+# 方案留档的两类来源（ADR 003 §2.3）
 REVISION_SOURCE = "revision"
 EXPORT_SOURCE = "export"
 

@@ -14,7 +14,7 @@ export type AppShellMode = 'hub' | 'workspace'
 
 /**
  * 窄屏分界（全站只有 640 / 1024 / 1280 三条线，见
- * docs/adr/010-responsive-and-flexible-layout.md）：
+ * docs/adr/006-responsive-layout-and-container-queries.md）：
  * - `(max-width: 1279px)`：窗口不足 1280，侧栏自动收成图标条；
  * - `(max-width: 640px)`：窗口不足 640（此时内容区已所剩无多），侧栏不再占位，
  *   改为顶部条 + 滑出面板。

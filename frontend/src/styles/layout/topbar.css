@@ -56,7 +56,7 @@
   align-items: center;
   gap: 12px;
   /* Zen 展开后末级是用户随手输入的工作项标题，长度不可控：面包屑组必须可收缩，
-     否则会挤压/顶掉中间的保存态 Chip（ADR 004 §2.3） */
+     否则会挤压/顶掉中间的保存态 Chip（ADR 005 §2.3） */
   flex: 1;
   min-width: 0;
   overflow: hidden;

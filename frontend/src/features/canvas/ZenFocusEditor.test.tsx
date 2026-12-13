@@ -21,7 +21,7 @@ vi.mock('../../api', () => ({
 const mocked = vi.mocked(api)
 const session: Session = { token: 'test-token', user: { id: 1, email: 'owner@example.com' } }
 
-describe('ZenFocusEditor 专注写作区组件测试（ADR 004：非模态区域展开）', () => {
+describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域展开）', () => {
   afterEach(cleanup)
 
   const mockWorkContent: WorkContent = {

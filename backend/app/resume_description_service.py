@@ -69,7 +69,7 @@ class ResumeDescriptionService:
 
     def delete_highlight(self, highlight_id: int) -> None:
         highlight = self.highlight(highlight_id)
-        # 被简历方案条目引用的亮点不允许彻底删除（ADR 005 §2.4）；归档不受影响
+        # 被简历方案条目引用的亮点不允许彻底删除（ADR 003 §2.4）；归档不受影响
         self.references.ensure_highlight_deletable(highlight.id)
         self.repository.delete(highlight)
 

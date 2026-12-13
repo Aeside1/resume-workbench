@@ -74,7 +74,7 @@ User
 打开页面不再先要账号：没有登录时直接落到**游客工作台**，以只读示例内容展示工作台的结构——经历分组、具体工作内容、简历亮点都可以逐层浏览。
 
 - **只读**：游客态不渲染新建 / 编辑 / 归档 / 删除入口，不写浏览器存储，也不发业务请求；刷新后仍是同一套示例。
-- **简历方案需要登录**：组合、留档与文稿装配依赖账号（[ADR 008](docs/adr/008-guest-workbench-read-only-samples.md)），游客态在简历方案入口给登录引导。
+- **简历方案需要登录**：组合、留档与文稿装配依赖账号（[ADR 002](docs/adr/002-guest-read-only-workbench.md)），游客态在简历方案入口给登录引导。
 - **服务端口径不变**：没有令牌的接口请求依旧 401；游客态不是匿名账号，也没有服务端身份。
 
 ### 已可用：经历资产（核心）
@@ -217,12 +217,12 @@ npm run test:editor:e2e   # 富文本编辑器（接口用请求拦截替身）
 # 拖拽排序的唯一证伪手段（issue #9）：自带 vite dev server，无需先手动起前端
 npm run test:reorder:e2e
 
-# 自适应与弹性布局的四档验收（issue #19 / ADR 010）：390 / 768 / 1024 / 1440 各跑
+# 自适应与弹性布局的四档验收（issue #19 / ADR 006）：390 / 768 / 1024 / 1440 各跑
 # 列表 → 画布（含亮点抽屉）→ 方案列表 → 方案编辑器（含历史版本）→ 文稿预览，
 # 并断言不左右滑 + 正文列 ≥ 320 + 长串不撑破 + 触控尺寸，自带 dev server 并留截图
 npm run test:responsive:e2e
 
-# 游客工作台（ADR 008）：不需要后端，验证只读示例内容 / 简历方案门禁 / 不出网
+# 游客工作台（ADR 002）：不需要后端，验证只读示例内容 / 简历方案门禁 / 不出网
 npm run dev -- --port 5175
 GUEST_E2E_BASE_URL=http://localhost:5175 npm run test:guest:e2e
 ```
@@ -231,7 +231,7 @@ GUEST_E2E_BASE_URL=http://localhost:5175 npm run test:guest:e2e
 
 探针可调环境变量：`REORDER_BASE_URL`（不传则自起 dev server）、`REORDER_PORT`（默认 5273）、`REORDER_ARTIFACTS`、`EDGE_PATH`（默认 `C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`）。`responsive.e2e.mjs` 同名一套：`RESPONSIVE_BASE_URL` / `RESPONSIVE_PORT`（默认 5283）/ `RESPONSIVE_ARTIFACTS`。
 
-**为什么自适应布局也必须真浏览器**：验收断言的是排版结果——`documentElement.scrollWidth ≤ clientWidth`（票面写的是 `= innerWidth`，`clientWidth` 不含滚动条占位，是更严的等价形式）、正文列宽度、长串是否断行、触控目标尺寸、悬停才出现的铅笔是否常显；jsdom 没有布局，量不出来。四档实测数字与各栏让位规则见 [ADR 010](docs/adr/010-responsive-and-flexible-layout.md)。
+**为什么自适应布局也必须真浏览器**：验收断言的是排版结果——`documentElement.scrollWidth ≤ clientWidth`（票面写的是 `= innerWidth`，`clientWidth` 不含滚动条占位，是更严的等价形式）、正文列宽度、长串是否断行、触控目标尺寸、悬停才出现的铅笔是否常显；jsdom 没有布局，量不出来。各栏让位规则见 [ADR 006](docs/adr/006-responsive-layout-and-container-queries.md)。
 
 ## 项目结构
 
@@ -272,7 +272,7 @@ AGENTS.md                                   本仓库的协作约定
 
 ## API 概览
 
-所有业务接口都以**当前登录用户**为作用域，服务端解析归属，不接受客户端提交用户标识。未登录的游客工作台不调用这些接口：它只读前端内置的示例内容（[ADR 008](docs/adr/008-guest-workbench-read-only-samples.md)），所以下面的路径对无令牌请求仍然一律 401。
+所有业务接口都以**当前登录用户**为作用域，服务端解析归属，不接受客户端提交用户标识。未登录的游客工作台不调用这些接口：它只读前端内置的示例内容（[ADR 002](docs/adr/002-guest-read-only-workbench.md)），所以下面的路径对无令牌请求仍然一律 401。
 
 ```text
 认证          POST /api/auth/register | login | logout     GET /api/auth/me
