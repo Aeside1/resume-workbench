@@ -261,7 +261,7 @@
   color: var(--danger);
 }
 
-@media (max-width: 900px) and (min-width: 641px) {
+@media (max-width: 1024px) and (min-width: 641px) {
   .app-topbar {
     padding: 0 12px;
     gap: 10px;

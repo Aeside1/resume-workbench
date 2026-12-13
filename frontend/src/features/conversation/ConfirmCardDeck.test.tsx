@@ -37,8 +37,8 @@ function makeCard(overrides: Partial<ConfirmationCardPayload> = {}): Confirmatio
 }
 
 describe('ConfirmCardDeck 只读确认卡片组件', () => {
-  it('头部单行展示操作标签与纯名称路径，无重复类型名、无底部辅助小字、正文完全只读', () => {
-    const card = makeCard()
+  it('头部明确展示操作与资产层级胶囊，面包屑按公司/项目与职位图标分段，正文保持完全只读', () => {
+    const card = makeCard({ group_type: 'internship' })
     render(
       <ConfirmCardDeck
         turnId="turn_1"
@@ -49,25 +49,128 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
     )
 
     const region = screen.getByRole('region', {
-      name: '新建：星河科技 · 后端开发实习 / 支付对账自动化 / 技术深度版'
+      name: '新建简历亮点：星河科技 · 后端开发实习 / 支付对账自动化 / 技术深度版'
     })
     expect(within(region).getByText('新建')).toBeInTheDocument()
+    const levelBadge = region.querySelector('[data-level-badge="resume_highlight"]')
+    expect(levelBadge).toHaveTextContent('简历亮点')
+
     const pathNav = within(region).getByRole('navigation', { name: '卡片所属对象' })
-    expect(within(pathNav).getByText('星河科技 · 后端开发实习')).toBeInTheDocument()
+    expect(within(pathNav).getByText('星河科技')).toBeInTheDocument()
+    expect(within(pathNav).getByText('后端开发实习')).toBeInTheDocument()
+    expect(pathNav.querySelector('[data-icon-kind="公司"]')).toBeInTheDocument()
+    expect(pathNav.querySelector('[data-icon-kind="职位"]')).toBeInTheDocument()
     expect(within(pathNav).getByText('支付对账自动化')).toBeInTheDocument()
     expect(within(pathNav).getByText('技术深度版')).toBeInTheDocument()
-    // 不出现重复类型名与路径链接
     expect(within(pathNav).queryByRole('link')).not.toBeInTheDocument()
-    expect(within(pathNav).queryByText('简历亮点')).not.toBeInTheDocument()
 
-    // 正文只读：无任何输入框与编辑按钮
+    // 简历亮点正文保留星芒图标与亮点标题行，去掉冗余「亮点角度」「简历正文条目」提示文本，且完全只读
     expect(within(region).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(within(region).queryByText('亮点角度')).not.toBeInTheDocument()
+    expect(within(region).queryByText('简历正文条目')).not.toBeInTheDocument()
+    expect(within(region).getByRole('heading', { name: '技术深度版' })).toBeInTheDocument()
+    expect(region.querySelector('.cc-highlight-sheet')).toBeInTheDocument()
     expect(within(region).getByText('设计并实现支付对账规则引擎，支撑每日自动对账。')).toBeInTheDocument()
 
-    // 控制栏极简：单卡不出现翻页器、无统计小字、无「全部确认」
+    // 控制栏极简：单卡不出现翻页器、不出现「提交本轮决定」、无统计小字、无「全部确认」
     expect(screen.queryByRole('button', { name: '全部确认' })).not.toBeInTheDocument()
     expect(screen.queryByText(/未选/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '提交本轮决定' })).not.toBeInTheDocument()
+  })
+
+  it('单张卡片点击确认、拒绝或提交反馈后直接提交，无需额外点击提交本轮决定', () => {
+    const onSubmit = vi.fn()
+    const card = makeCard({ card_id: 'single_1' })
+    const { rerender } = render(
+      <ConfirmCardDeck
+        turnId="turn_single"
+        cards={[card]}
+        settled={false}
+        onSubmitDecisions={onSubmit}
+      />
+    )
+
+    expect(screen.queryByRole('button', { name: '提交本轮决定' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '确认' }))
+    expect(onSubmit).toHaveBeenLastCalledWith([{ card_id: 'single_1', decision: 'confirm' }])
+
+    fireEvent.click(screen.getByRole('button', { name: '拒绝' }))
+    expect(onSubmit).toHaveBeenLastCalledWith([{ card_id: 'single_1', decision: 'reject' }])
+
+    fireEvent.click(screen.getByRole('button', { name: '反馈' }))
+    fireEvent.change(screen.getByLabelText('对这张卡片的反馈'), { target: { value: '换个更有量化感的表述' } })
+    fireEvent.click(screen.getByRole('button', { name: '提交反馈' }))
+    expect(onSubmit).toHaveBeenLastCalledWith([
+      { card_id: 'single_1', decision: 'feedback', feedback: '换个更有量化感的表述' }
+    ])
+
+    // 切为多卡时才渲染「提交本轮决定」
+    rerender(
+      <ConfirmCardDeck
+        turnId="turn_multi_check"
+        cards={[card, makeCard({ card_id: 'single_2', path_names: ['星河科技', '工作2', '角度2'] })]}
+        settled={false}
+        onSubmitDecisions={onSubmit}
+      />
+    )
     expect(screen.getByRole('button', { name: '提交本轮决定' })).toBeDisabled()
+  })
+
+  it('区分公司实习与独立项目图标，并为经历分组、工作内容、简历亮点呈现对应版式隐喻', () => {
+    const projectCard = makeCard({
+      card_id: 'c_project_work',
+      operation: 'create',
+      target_level: 'work_content',
+      group_type: 'project',
+      path_names: ['分布式缓存引擎', '一致性哈希分片'],
+      proposed_payload: {
+        title: '一致性哈希分片',
+        detailed_record: '实现虚拟节点哈希环与平滑扩容迁移。'
+      }
+    })
+    render(
+      <ConfirmCardDeck
+        turnId="turn_proj"
+        cards={[projectCard]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+    const region = screen.getByRole('region', {
+      name: '新建工作内容：分布式缓存引擎 / 一致性哈希分片'
+    })
+    expect(region.querySelector('[data-level-badge="work_content"]')).toHaveTextContent('工作内容')
+    expect(region.querySelector('[data-icon-kind="项目"]')).toBeInTheDocument()
+    expect(region.querySelector('[data-icon-kind="公司"]')).not.toBeInTheDocument()
+    expect(region.querySelector('.cc-work-sheet')).toBeInTheDocument()
+  })
+
+  it('简历亮点与经历分组描述等操作卡片正文支持安全 Markdown 语法渲染', () => {
+    const mdCard = makeCard({
+      card_id: 'c_md_hl',
+      operation: 'create',
+      target_level: 'resume_highlight',
+      proposed_payload: {
+        label: '架构沉淀版',
+        content:
+          '为旧系统各仓库构建**面向人类开发者与 Agent 的多层级模块 README 体系**，沉淀项目结构与开发约定，**降低项目接手与 AI 辅助开发时的上下文获取成本**。'
+      }
+    })
+    render(
+      <ConfirmCardDeck
+        turnId="turn_md"
+        cards={[mdCard]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    const strongs = Array.from(document.querySelectorAll('.cc-highlight strong')).map((el) => el.textContent)
+    expect(strongs).toEqual([
+      '面向人类开发者与 Agent 的多层级模块 README 体系',
+      '降低项目接手与 AI 辅助开发时的上下文获取成本'
+    ])
+    expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument()
   })
 
   it('正确渲染新建经历分组、新建具体工作内容（含长文折叠）、归档、被引用删除与修改保底视图', () => {
@@ -136,8 +239,9 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
     )
 
     // 1. 经历分组
+    expect(screen.getByText('实习经历')).toBeInTheDocument()
     expect(screen.getByText('实习')).toBeInTheDocument()
-    expect(screen.getByText('星河科技')).toBeInTheDocument()
+    expect(screen.getAllByText('星河科技').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('2025-07-01 – 2025-12-01')).toBeInTheDocument()
     expect(screen.getByText('参与交易平台后端开发。')).toBeInTheDocument()
 
@@ -272,14 +376,16 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
     expect(within(committedList).getByText(/已反馈修改意见 · 支付对账 · 结果导向版/)).toBeInTheDocument()
     expect(within(committedList).getByText(/已拒绝 · 支付对账 · 精简版/)).toBeInTheDocument()
 
-    // 点击摘要行展开回看正文与意见
+    // 点击摘要行展开回看正文与意见，再次点击收起（由 framer-motion AnimatePresence 托管卸载）
     const feedbackRow = within(committedList).getByRole('button', { name: /已反馈修改意见/ })
+    expect(feedbackRow).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(feedbackRow)
+    expect(feedbackRow).toHaveAttribute('aria-expanded', 'true')
     expect(within(committedList).getByText('上线后节省财务对账人力。')).toBeInTheDocument()
     expect(within(committedList).getByText('增加降本百分比')).toBeInTheDocument()
 
     fireEvent.click(feedbackRow)
-    expect(within(committedList).queryByText('上线后节省财务对账人力。')).not.toBeInTheDocument()
+    expect(feedbackRow).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('修改具体工作内容：左右对照、折叠「展开未改动内容」（无段数统计）、展开后顶栏出现「恢复折叠」并可复位', () => {
@@ -475,5 +581,68 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
       />
     )
     expect(screen.getByText('结果数据')).toBeInTheDocument()
+  })
+
+  it('超长三层面包屑标记单行弹性截断层级并通过 Tooltip 容器挂载完整路径回看', () => {
+    const longPathCard = makeCard({
+      card_id: 'c_long_path',
+      group_type: 'internship',
+      path_names: [
+        '安点科技有限公司 · 基础架构与后端开发实习生',
+        '面向人类开发者与 Agent 的多层级模块 README 体系与基线压测平台建设',
+        '性能基线与自动验证闭环版'
+      ],
+      proposed_payload: {
+        label: '性能基线与自动验证闭环版',
+        content: '沉淀标准化压测脚本与多层级文档。'
+      }
+    })
+    render(
+      <ConfirmCardDeck
+        turnId="turn_long_path"
+        cards={[longPathCard]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    const pathNav = screen.getByRole('navigation', { name: '卡片所属对象' })
+    expect(pathNav).toHaveAttribute(
+      'data-full-path',
+      '安点科技有限公司 · 基础架构与后端开发实习生 › 面向人类开发者与 Agent 的多层级模块 README 体系与基线压测平台建设 › 性能基线与自动验证闭环版'
+    )
+    expect(pathNav.querySelector('.cc-path-token--primary')).toHaveTextContent('安点科技有限公司')
+    expect(pathNav.querySelector('.cc-path-token--role')).toHaveTextContent('基础架构与后端开发实习生')
+    expect(pathNav.querySelector('.cc-path-item--middle')).toHaveTextContent(
+      '面向人类开发者与 Agent 的多层级模块 README 体系与基线压测平台建设'
+    )
+    expect(pathNav.querySelector('.cc-path-item.is-current')).toHaveTextContent('性能基线与自动验证闭环版')
+  })
+
+  it('Markdown 表格通过带外框滚动容器渲染标准表头与单元格', () => {
+    const tableCard = makeCard({
+      card_id: 'c_md_table',
+      operation: 'create',
+      target_level: 'work_content',
+      path_names: ['安点科技', '性能压测基线'],
+      proposed_payload: {
+        title: '性能压测基线',
+        detailed_record: '| 指标 | 优化前 | 优化后 |\n| --- | --- | --- |\n| 耗时 | 220s | 21s |'
+      }
+    })
+    render(
+      <ConfirmCardDeck
+        turnId="turn_md_table"
+        cards={[tableCard]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    const wrap = document.querySelector('.cc-md-table-wrap')
+    expect(wrap).toBeInTheDocument()
+    expect(wrap?.querySelectorAll('thead th')).toHaveLength(3)
+    expect(wrap?.querySelectorAll('tbody td')).toHaveLength(3)
+    expect(screen.getByText('21s')).toBeInTheDocument()
   })
 })

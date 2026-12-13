@@ -516,8 +516,8 @@ describe('ConversationWorkspace 分层续流、@ 引用经历与 / 快捷任务�
     await waitFor(() => expect(screen.getByRole('button', { name: '拒绝' })).toBeInTheDocument())
     expect(screen.getByLabelText('输入消息')).toBeDisabled()
 
+    expect(screen.queryByRole('button', { name: '提交本轮决定' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '拒绝' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交本轮决定' }))
 
     await waitFor(() => expect(screen.getByLabelText('输入消息')).toBeEnabled())
     expect(screen.queryByText('Agent 正在基于本轮决定继续整理...')).not.toBeInTheDocument()
@@ -640,9 +640,10 @@ describe('ConversationWorkspace 分层续流、@ 引用经历与 / 快捷任务�
       })
     )
 
-    // 顶部上下文条合并用户 @ 引用与提案 path_names，且对同一工作内容去重为单一标签
-    const contextBar = await screen.findByRole('region', { name: '当前对话经历上下文' })
-    expect(within(contextBar).getAllByText('星河科技 › 支付对账自动化')).toHaveLength(1)
+    // 对话顶部不再渲染冗余的「当前经历上下文」条，用户消息气泡上保留本条关联的经历引用
+    expect(screen.queryByRole('region', { name: '当前对话经历上下文' })).not.toBeInTheDocument()
+    const msgRefs = await screen.findByLabelText('本条消息关联的经历')
+    expect(within(msgRefs).getByText('支付对账自动化')).toBeInTheDocument()
   })
 
   it('经历树接口失败不阻塞发消息；/ 快捷任务菜单填入文本任务提示且不附带路由字段', async () => {
@@ -1005,10 +1006,10 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
     )
 
     await waitFor(() => expect(screen.getByRole('button', { name: '反馈' })).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: '提交本轮决定' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '反馈' }))
     fireEvent.change(screen.getByLabelText('对这张卡片的反馈'), { target: { value: '精简一点' } })
-    fireEvent.click(screen.getByRole('button', { name: '保存反馈' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交本轮决定' }))
+    fireEvent.click(screen.getByRole('button', { name: '提交反馈' }))
 
     await waitFor(() =>
       expect(mocked.submitTurnDecisions).toHaveBeenCalledWith('user-token', 95, 'turn_1', {
@@ -1133,8 +1134,9 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
       })
     )
 
-    const contextBar = await screen.findByRole('region', { name: '当前对话经历上下文' })
-    expect(within(contextBar).getByText('星河科技 › 支付对账自动化 › 压测降本亮点')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '当前对话经历上下文' })).not.toBeInTheDocument()
+    const msgRefs = await screen.findByLabelText('本条消息关联的经历')
+    expect(within(msgRefs).getByText('压测降本亮点')).toBeInTheDocument()
   })
 
   it('主输入框随内容自动增高并在超出上限后切为内部滚动，清空后恢复默认高度', () => {
@@ -1518,7 +1520,9 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
     expect(within(historyAttachments).getByText(/日均核对 50 万笔流水/)).toBeInTheDocument()
 
     fireEvent.click(within(historyAttachments).getByRole('button', { name: '收起附件 internship-notes.md' }))
-    expect(within(historyAttachments).queryByText(/日均核对 50 万笔流水/)).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(historyAttachments).queryByText(/日均核对 50 万笔流水/)).not.toBeInTheDocument()
+    })
   })
 
   it('历史对话回放正确反序列化 user_message 中的纯文本附件并支持展开查看', async () => {
@@ -1586,5 +1590,235 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
 
     fireEvent.click(within(attachmentsRegion).getByRole('button', { name: '查看附件 old-resume.txt' }))
     expect(within(attachmentsRegion).getByText(/分布式定时任务调度重构/)).toBeInTheDocument()
+  })
+
+  it('结构化错误卡片展示错误码、建议与可展开诊断详情，点击重试本轮可无缝恢复流式回复', async () => {
+    mocked.conversations.mockResolvedValue([
+      {
+        id: 201,
+        title: '上游异常重试测试',
+        title_locked: false,
+        status: 'error',
+        active_turn_id: null,
+        has_pending_cards: false,
+        total_requests: 1,
+        total_tool_calls: 0,
+        total_input_tokens: 9636,
+        total_output_tokens: 10,
+        created_at: '',
+        updated_at: ''
+      }
+    ])
+    mocked.conversation.mockResolvedValue({
+      id: 201,
+      title: '上游异常重试测试',
+      title_locked: false,
+      status: 'error',
+      active_turn_id: null,
+      has_pending_cards: false,
+      total_requests: 1,
+      total_tool_calls: 0,
+      total_input_tokens: 9636,
+      total_output_tokens: 10,
+      created_at: '',
+      updated_at: '',
+      events: [
+        {
+          id: 1,
+          seq: 1,
+          turn_id: 'turn_err_1',
+          event_type: 'user_message',
+          payload: {
+            turn_id: 'turn_err_1',
+            content: '继续整理下一段经历',
+            context_refs: [],
+            attachments: []
+          },
+          created_at: ''
+        },
+        {
+          id: 2,
+          seq: 2,
+          turn_id: 'turn_err_1',
+          event_type: 'error',
+          payload: {
+            turn_id: 'turn_err_1',
+            code: 'upstream_masked_error',
+            title: '上游模型服务返回异常',
+            message: '上游模型服务返回了异常响应，已中止本轮且未将错误内容写入对话历史。',
+            hint: '可点击「重试」再次尝试，或在底部切换其他可用模型继续当前对话。',
+            detail: '[上游错误] AI服务异常',
+            retryable: true,
+            replace_assistant_text: true,
+            has_pending_cards: false,
+            meta: {
+              provider: 'deepseek',
+              model: 'deepseek-v4.1-flash',
+              http_status: 200,
+              request_id: 'chatcmpl-lingxi-12345',
+              input_tokens: 9636,
+              attempts: 3
+            }
+          },
+          created_at: ''
+        }
+      ],
+      turns: []
+    })
+    mocked.retryConversationTurn.mockResolvedValue({
+      conversation_id: 201,
+      turn_id: 'turn_retry_2',
+      status: 'running'
+    })
+    mocked.streamConversationEvents.mockImplementation(async (_token, _id, options) => {
+      options.onEvent({
+        seq: 3,
+        event_type: 'text_delta',
+        data: { turn_id: 'turn_retry_2', delta: '重试后已成功恢复输出。' }
+      })
+      options.onEvent({
+        seq: 4,
+        event_type: 'turn_end',
+        data: { turn_id: 'turn_retry_2', has_pending_cards: false, card_count: 0, output: '重试后已成功恢复输出。' }
+      })
+    })
+
+    render(<ConversationWorkspace session={mockSession} />)
+    fireEvent.click(await screen.findByText('上游异常重试测试'))
+
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText('上游模型服务返回异常')).toBeInTheDocument()
+    expect(within(alert).getByText('upstream_masked_error')).toBeInTheDocument()
+    expect(within(alert).getByText(/可点击「重试」再次尝试/)).toBeInTheDocument()
+
+    // 默认折叠诊断详情，点击后展示模型、Request ID、输入 Token 与原始报错
+    expect(within(alert).queryByText('chatcmpl-lingxi-12345')).not.toBeInTheDocument()
+    fireEvent.click(within(alert).getByRole('button', { name: '查看诊断详情' }))
+    expect(within(alert).getByText('deepseek / deepseek-v4.1-flash')).toBeInTheDocument()
+    expect(within(alert).getByText('chatcmpl-lingxi-12345')).toBeInTheDocument()
+    expect(within(alert).getByText('9636')).toBeInTheDocument()
+    expect(within(alert).getByText('[上游错误] AI服务异常')).toBeInTheDocument()
+
+    // 点击「重试本轮」调用 retryConversationTurn 并消费流式回复
+    fireEvent.click(within(alert).getByRole('button', { name: '重试本轮' }))
+    await waitFor(() =>
+      expect(mocked.retryConversationTurn).toHaveBeenCalledWith('user-token', 201, {})
+    )
+    expect(await screen.findByText('重试后已成功恢复输出。')).toBeInTheDocument()
+  })
+
+  it('桌面端支持通过侧边折叠轨道（SidebarRail）主动折叠与重新展开左侧对话历史栏并持久化状态', async () => {
+    window.localStorage.removeItem('resume-conversation-sidebar-collapsed')
+    mocked.conversations.mockResolvedValue([])
+
+    render(<ConversationWorkspace session={mockSession} />)
+
+    const historyPanel = await screen.findByLabelText('对话历史')
+    expect(historyPanel).not.toHaveAttribute('aria-hidden', 'true')
+    expect(screen.queryByRole('button', { name: '展开对话历史' })).not.toBeInTheDocument()
+
+    // 主动折叠（通过侧边栏右缘的 SidebarRail 轨道按钮）
+    const collapseRail = screen.getByRole('button', { name: '收起对话历史' })
+    expect(collapseRail).toHaveAttribute('aria-expanded', 'true')
+    expect(collapseRail).toHaveAttribute('aria-controls', 'conversation-history-panel')
+    fireEvent.click(collapseRail)
+
+    expect(historyPanel).toHaveAttribute('aria-hidden', 'true')
+    expect(window.localStorage.getItem('resume-conversation-sidebar-collapsed')).toBe('true')
+    const expandRail = await screen.findByRole('button', { name: '展开对话历史' })
+    expect(expandRail).toBe(collapseRail)
+    expect(expandRail).toHaveAttribute('aria-expanded', 'false')
+
+    // 主动重新展开
+    fireEvent.click(expandRail)
+    expect(historyPanel).not.toHaveAttribute('aria-hidden', 'true')
+    expect(expandRail).toHaveAttribute('aria-expanded', 'true')
+    expect(window.localStorage.getItem('resume-conversation-sidebar-collapsed')).toBe('false')
+    window.localStorage.removeItem('resume-conversation-sidebar-collapsed')
+  })
+
+  it('历史已过去的报错轮次与含待确认卡片的报错轮次不展示误导性的「点击重试」文案', async () => {
+    mocked.conversations.mockResolvedValue([
+      {
+        id: 202,
+        title: '半路报错但已恢复的对话',
+        title_locked: false,
+        status: 'idle',
+        active_turn_id: null,
+        has_pending_cards: false,
+        total_requests: 2,
+        total_tool_calls: 1,
+        total_input_tokens: 500,
+        total_output_tokens: 120,
+        created_at: '',
+        updated_at: '2026-12-12T10:00:00Z'
+      }
+    ])
+    mocked.conversation.mockResolvedValue({
+      id: 202,
+      title: '半路报错但已恢复的对话',
+      title_locked: false,
+      status: 'idle',
+      active_turn_id: null,
+      has_pending_cards: false,
+      total_requests: 2,
+      total_tool_calls: 1,
+      total_input_tokens: 500,
+      total_output_tokens: 120,
+      created_at: '',
+      updated_at: '2026-12-12T10:00:00Z',
+      events: [
+        {
+          id: 1,
+          seq: 1,
+          turn_id: 'turn_old_err',
+          event_type: 'user_message',
+          payload: { turn_id: 'turn_old_err', content: '帮我整理', context_refs: [] },
+          created_at: ''
+        },
+        {
+          id: 2,
+          seq: 2,
+          turn_id: 'turn_old_err',
+          event_type: 'error',
+          payload: {
+            turn_id: 'turn_old_err',
+            code: 'agent_runtime_error',
+            title: '模型执行异常',
+            message: '本轮模型执行发生异常，已安全中止且未损坏当前对话状态。',
+            hint: '可点击「重试」再次尝试，或展开下方技术详情并尝试切换模型。',
+            detail: 'status_code: 400',
+            has_pending_cards: true
+          },
+          created_at: ''
+        },
+        {
+          id: 3,
+          seq: 3,
+          turn_id: 'turn_later_ok',
+          event_type: 'user_message',
+          payload: { turn_id: 'turn_later_ok', content: '继续', context_refs: [] },
+          created_at: ''
+        },
+        {
+          id: 4,
+          seq: 4,
+          turn_id: 'turn_later_ok',
+          event_type: 'turn_end',
+          payload: { turn_id: 'turn_later_ok', output: '后续已正常完成。', has_pending_cards: false },
+          created_at: ''
+        }
+      ],
+      turns: []
+    })
+
+    render(<ConversationWorkspace session={mockSession} />)
+    fireEvent.click(await screen.findByText('半路报错但已恢复的对话'))
+
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText('模型执行异常')).toBeInTheDocument()
+    expect(within(alert).queryByText(/可点击「重试」/)).not.toBeInTheDocument()
+    expect(within(alert).queryByRole('button', { name: '重试本轮' })).not.toBeInTheDocument()
+    expect(within(alert).getByRole('button', { name: '查看诊断详情' })).toBeInTheDocument()
   })
 })

@@ -106,6 +106,25 @@ export type ToolStepItem = {
   completed: boolean
 }
 
+export type TurnErrorMeta = {
+  provider?: string
+  model?: string
+  httpStatus?: number
+  requestId?: string
+  inputTokens?: number
+  attempts?: number
+}
+
+export type TurnErrorState = {
+  code?: string
+  title?: string
+  message: string
+  hint?: string
+  detail?: string
+  retryable?: boolean
+  meta?: TurnErrorMeta
+}
+
 export type ConversationTurnState = {
   turnId: string
   isContinuation?: boolean
@@ -118,10 +137,7 @@ export type ConversationTurnState = {
   assistantText: string
   cards: ConfirmationCardPayload[]
   settled: boolean
-  error?: {
-    code?: string
-    message: string
-  } | null
+  error?: TurnErrorState | null
 }
 
 export type ExperienceContextHighlightNode = {
@@ -216,6 +232,8 @@ function toCardPayload(raw: Record<string, unknown>, fallbackTurnId: string): Co
     turn_id: String(raw.turn_id ?? fallbackTurnId),
     operation: (raw.operation as ConfirmationCardPayload['operation']) ?? 'create',
     target_level: (raw.target_level as ConfirmationCardPayload['target_level']) ?? 'resume_highlight',
+    group_type:
+      raw.group_type === 'internship' || raw.group_type === 'project' ? raw.group_type : null,
     target_id: typeof raw.target_id === 'number' ? raw.target_id : null,
     parent_id: typeof raw.parent_id === 'number' ? raw.parent_id : null,
     path_names: Array.isArray(raw.path_names) ? raw.path_names.map(String) : [],
@@ -433,11 +451,32 @@ export function applyConversationEvent(
       typeof payload.message === 'string'
         ? sanitizeSensitiveErrorText(payload.message)
         : '本轮对话执行异常，请稍后重试'
+    const rawMeta =
+      payload.meta && typeof payload.meta === 'object'
+        ? (payload.meta as Record<string, unknown>)
+        : null
+    const meta: TurnErrorMeta | undefined = rawMeta
+      ? {
+          provider: typeof rawMeta.provider === 'string' ? rawMeta.provider : undefined,
+          model: typeof rawMeta.model === 'string' ? rawMeta.model : undefined,
+          httpStatus: typeof rawMeta.http_status === 'number' ? rawMeta.http_status : undefined,
+          requestId: typeof rawMeta.request_id === 'string' ? rawMeta.request_id : undefined,
+          inputTokens: typeof rawMeta.input_tokens === 'number' ? rawMeta.input_tokens : undefined,
+          attempts: typeof rawMeta.attempts === 'number' ? rawMeta.attempts : undefined
+        }
+      : undefined
+    const shouldReplaceText = Boolean(payload.replace_assistant_text)
     nextTurns[index] = {
       ...current,
+      assistantText: shouldReplaceText ? '' : current.assistantText,
       error: {
         code: typeof payload.code === 'string' ? payload.code : undefined,
-        message: rawMsg
+        title: typeof payload.title === 'string' ? payload.title : undefined,
+        message: rawMsg,
+        hint: typeof payload.hint === 'string' ? sanitizeSensitiveErrorText(payload.hint) : undefined,
+        detail: typeof payload.detail === 'string' ? sanitizeSensitiveErrorText(payload.detail) : undefined,
+        retryable: typeof payload.retryable === 'boolean' ? payload.retryable : true,
+        meta
       }
     }
     return {
@@ -554,6 +593,24 @@ export function applySettledTurn(
     turns: nextTurns,
     status: autoContinued ? 'running' : 'idle',
     activeTurnId: autoContinued ? nextTurnId : null
+  }
+}
+
+export function applyRetryStarted(
+  state: ConversationViewState,
+  nextTurnId: string
+): ConversationViewState {
+  const ensured = ensureTurn(state.turns, nextTurnId)
+  const nextTurns = ensured.nextTurns
+  nextTurns[ensured.index] = {
+    ...nextTurns[ensured.index],
+    isContinuation: true
+  }
+  return {
+    ...state,
+    turns: nextTurns,
+    status: 'running',
+    activeTurnId: nextTurnId
   }
 }
 

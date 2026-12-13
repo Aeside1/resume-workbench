@@ -1,15 +1,26 @@
 import { useState } from 'react'
 import { Button, CloseIcon, Input, Modal } from '@heroui/react'
-import { Check, MessageSquare, MessageSquarePlus, Pencil, Trash2 } from 'lucide-react'
+import { motion } from 'framer-motion'
+import {
+  Check,
+  MessageSquare,
+  MessageSquarePlus,
+  Pencil,
+  Trash2
+} from 'lucide-react'
 import type { ConversationSummaryView } from '../../api'
+import { DISCLOSURE_TRANSITION } from '../motion'
 import {
   formatConversationTimestamp,
   sortConversationsByUpdatedDesc
 } from './conversationState'
 
+const DESKTOP_SIDEBAR_WIDTH = 260
+
 export type ConversationHistorySidebarProps = {
   isCompact: boolean
   isOpen: boolean
+  isCollapsed?: boolean
   historyList: ConversationSummaryView[]
   activeConversationId: number | null
   searchQuery: string
@@ -39,6 +50,7 @@ function getStatusBadge(
 export function ConversationHistorySidebar({
   isCompact,
   isOpen,
+  isCollapsed = false,
   historyList,
   activeConversationId,
   searchQuery,
@@ -103,38 +115,49 @@ export function ConversationHistorySidebar({
     }
   }
 
+  const isHidden = isCompact ? !isOpen : isCollapsed
+
   return (
     <>
-      <aside
+      <motion.aside
         id="conversation-history-panel"
         aria-label="对话历史"
-        aria-hidden={isCompact && !isOpen ? true : undefined}
-        inert={isCompact && !isOpen ? true : undefined}
+        aria-hidden={isHidden ? true : undefined}
+        inert={isHidden ? true : undefined}
+        initial={false}
+        animate={
+          isCompact
+            ? { x: isOpen ? 0 : '-100%', opacity: isOpen ? 1 : 0.96 }
+            : { x: 0, width: isCollapsed ? 0 : DESKTOP_SIDEBAR_WIDTH, opacity: isCollapsed ? 0 : 1 }
+        }
+        transition={DISCLOSURE_TRANSITION}
         className={[
           'conversation-history',
           isCompact ? 'conversation-history--drawer' : '',
-          isOpen ? 'conversation-history--drawer-open' : ''
+          isCompact && isOpen ? 'conversation-history--drawer-open' : '',
+          !isCompact && isCollapsed ? 'conversation-history--collapsed' : ''
         ]
           .filter(Boolean)
           .join(' ')}
       >
-        <div className="conversation-history-header">
-          <Button variant="secondary" fullWidth onPress={onNewConversation}>
-            <MessageSquarePlus size={16} aria-hidden="true" />
-            <span>新对话</span>
-          </Button>
-          {isCompact && (
-            <Button
-              isIconOnly
-              size="sm"
-              variant="ghost"
-              aria-label="关闭对话历史"
-              onPress={onClose}
-            >
-              <CloseIcon width={16} height={16} aria-hidden="true" />
+        <div className="conversation-history-inner">
+          <div className="conversation-history-header">
+            <Button variant="secondary" fullWidth onPress={onNewConversation}>
+              <MessageSquarePlus size={16} aria-hidden="true" />
+              <span>新对话</span>
             </Button>
-          )}
-        </div>
+            {isCompact && (
+              <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-label="关闭对话历史"
+                onPress={onClose}
+              >
+                <CloseIcon width={16} height={16} aria-hidden="true" />
+              </Button>
+            )}
+          </div>
 
         <div className="conversation-history-search">
           <Input
@@ -301,7 +324,8 @@ export function ConversationHistorySidebar({
             })
           )}
         </div>
-      </aside>
+        </div>
+      </motion.aside>
 
       {deleteTarget && (
         <Modal.Root

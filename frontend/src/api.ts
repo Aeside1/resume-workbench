@@ -64,6 +64,7 @@ export type ModelConfigInput = {
   model?: string | null
   api_key?: string | null
   base_url?: string | null
+  context_window?: number | null
 }
 
 export type ContextRefItem = {
@@ -90,6 +91,7 @@ export type ConfirmationCardPayload = {
   turn_id: string
   operation: ProposalOperation
   target_level: ProposalTargetLevel
+  group_type?: 'internship' | 'project' | null
   target_id: number | null
   parent_id: number | null
   path_names: string[]
@@ -174,6 +176,16 @@ export type TurnDecisionsResponse = {
   next_turn_id: string | null
 }
 
+export type RetryTurnPayload = {
+  model_config?: ModelConfigInput
+}
+
+export type RetryTurnResponse = {
+  conversation_id: number
+  turn_id: string
+  status: ConversationStatus
+}
+
 export type ConversationStreamFrame = {
   seq: number
   event_type: ConversationEventType
@@ -193,12 +205,28 @@ export type SystemModelDefaultsView = {
 }
 
 export type FetchCustomModelsPayload = {
-  base_url: string
+  provider?: string
+  base_url?: string | null
   api_key: string
 }
 
 export type FetchCustomModelsResponse = {
   models: string[]
+  resolved_base_url?: string | null
+}
+
+export type TestCustomModelConnectionPayload = {
+  provider?: string
+  base_url?: string | null
+  api_key: string
+  model: string
+}
+
+export type TestCustomModelConnectionResponse = {
+  ok: boolean
+  latency_ms: number
+  reply_preview: string
+  resolved_base_url?: string | null
 }
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
@@ -370,8 +398,12 @@ export type Backend = {
   sendConversationMessage(id: number, payload: SendMessagePayload): Promise<SendMessageResponse>
   streamConversationEvents(id: number, options: StreamConversationOptions): Promise<void>
   submitTurnDecisions(id: number, turnId: string, payload: TurnDecisionsPayload): Promise<TurnDecisionsResponse>
+  retryConversationTurn(id: number, payload?: RetryTurnPayload): Promise<RetryTurnResponse>
   systemModelDefaults(): Promise<SystemModelDefaultsView>
   fetchCustomModels(payload: FetchCustomModelsPayload): Promise<FetchCustomModelsResponse>
+  testCustomModelConnection(
+    payload: TestCustomModelConnectionPayload
+  ): Promise<TestCustomModelConnectionResponse>
 }
 
 function httpBackend(token: string): Backend {
@@ -436,11 +468,23 @@ function httpBackend(token: string): Backend {
         { method: 'POST', body: JSON.stringify(payload) },
         token
       ),
+    retryConversationTurn: (id, payload) =>
+      request<RetryTurnResponse>(
+        `/api/conversations/${id}/retry`,
+        { method: 'POST', body: JSON.stringify(payload ?? {}) },
+        token
+      ),
     systemModelDefaults: () =>
       request<SystemModelDefaultsView>('/api/conversations/model-defaults', {}, token),
     fetchCustomModels: (payload) =>
       request<FetchCustomModelsResponse>(
         '/api/conversations/models',
+        { method: 'POST', body: JSON.stringify(payload) },
+        token
+      ),
+    testCustomModelConnection: (payload) =>
+      request<TestCustomModelConnectionResponse>(
+        '/api/conversations/models/test',
         { method: 'POST', body: JSON.stringify(payload) },
         token
       )
@@ -511,6 +555,9 @@ export const api = {
   sendConversationMessage: (token: string, id: number, payload: SendMessagePayload) => backendFor(token).sendConversationMessage(id, payload),
   streamConversationEvents: (token: string, id: number, options: StreamConversationOptions) => backendFor(token).streamConversationEvents(id, options),
   submitTurnDecisions: (token: string, id: number, turnId: string, payload: TurnDecisionsPayload) => backendFor(token).submitTurnDecisions(id, turnId, payload),
+  retryConversationTurn: (token: string, id: number, payload?: RetryTurnPayload) => backendFor(token).retryConversationTurn(id, payload),
   systemModelDefaults: (token: string) => backendFor(token).systemModelDefaults(),
-  fetchCustomModels: (token: string, payload: FetchCustomModelsPayload) => backendFor(token).fetchCustomModels(payload)
+  fetchCustomModels: (token: string, payload: FetchCustomModelsPayload) => backendFor(token).fetchCustomModels(payload),
+  testCustomModelConnection: (token: string, payload: TestCustomModelConnectionPayload) =>
+    backendFor(token).testCustomModelConnection(payload)
 }

@@ -606,7 +606,14 @@ def test_extract_highlights_shortcut_read_multi_proposals_and_confirm_subset():
         async def stream_turn(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaToolCalls]:
             last_req = next(m for m in reversed(messages) if isinstance(m, ModelRequest))
             returns = [p for p in last_req.parts if isinstance(p, ToolReturnPart)]
+            latest_user = next(
+                (p.content for p in reversed(last_req.parts) if isinstance(p, UserPromptPart) and isinstance(p.content, str)),
+                "",
+            )
             if not returns:
+                if "用户已提交本轮确认卡片的全部决定" in latest_user:
+                    yield "已按你的选择写入 2 条简历亮点，后续可继续完善其他经历。"
+                    return
                 yield {0: DeltaToolCall(name="list_experiences", json_args="{}", tool_call_id="c_list_hl")}
                 return
             last_tool = returns[-1]
@@ -704,8 +711,21 @@ def test_extract_highlights_shortcut_read_multi_proposals_and_confirm_subset():
                 },
             )
             assert dec_resp.status_code == 200
-            assert dec_resp.json()["auto_continued"] is False
-            assert dec_resp.json()["status"] == "idle"
+            assert dec_resp.json()["auto_continued"] is True
+            assert dec_resp.json()["status"] == "running"
+            assert dec_resp.json()["next_turn_id"] is not None
+
+            # 消费自动续跑收尾轮次，确认对话回到 idle
+            last_seq = events[-1][0]
+            with client.stream(
+                "GET",
+                f"/api/conversations/{conv_id}/events?after_seq={last_seq}",
+                headers=headers,
+            ) as s_done:
+                assert s_done.status_code == 200
+                ev_done = _parse_sse(s_done.read().decode("utf-8"))
+            assert any(name == "turn_end" for _, name, _ in ev_done)
+            assert client.get(f"/api/conversations/{conv_id}", headers=headers).json()["status"] == "idle"
 
             highlights = client.get(f"/api/work-contents/{wc['id']}/resume-descriptions", headers=headers).json()
             assert len(highlights) == 2

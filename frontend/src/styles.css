@@ -1,4 +1,5 @@
 @import "@heroui/styles";
+@plugin "@tailwindcss/typography";
 
 /* ==========================================================================
    Resume Workbench Global Stylesheet Entrypoint

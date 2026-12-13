@@ -60,8 +60,10 @@ export const apiMock = {
   sendConversationMessage: vi.fn(),
   streamConversationEvents: vi.fn(),
   submitTurnDecisions: vi.fn(),
+  retryConversationTurn: vi.fn(),
   systemModelDefaults: vi.fn(),
-  fetchCustomModels: vi.fn()
+  fetchCustomModels: vi.fn(),
+  testCustomModelConnection: vi.fn()
 }
 
 export const isReferenceBlockedMock = (error: { status?: number } | undefined) => Boolean(error?.status === 409)

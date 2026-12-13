@@ -20,6 +20,9 @@ MAX_TEXT_ATTACHMENT_CHARS = 20_000
 ALLOWED_TEXT_ATTACHMENT_EXTENSIONS = (".md", ".markdown", ".txt")
 
 
+ModelProviderType = Literal["openai-compatible", "openai", "deepseek", "anthropic", "google"]
+
+
 class ModelConfigInput(BaseModel):
     """前端随请求透传的内存临时模型配置，后端严禁持久化或记录日志。"""
 
@@ -27,6 +30,7 @@ class ModelConfigInput(BaseModel):
     model: str | None = Field(default=None, max_length=128)
     api_key: str | None = Field(default=None, max_length=512, repr=False)
     base_url: str | None = Field(default=None, max_length=512)
+    context_window: int | None = Field(default=None, ge=4096, le=4_000_000)
 
 
 class ContextRefItem(BaseModel):
@@ -207,6 +211,22 @@ class SendMessageResponse(BaseModel):
     status: ConversationStatus
 
 
+class RetryTurnRequest(BaseModel):
+    """重试当前对话最近一次失败轮次的请求体，支持切换模型配置后重试。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    runtime_model_config: ModelConfigInput | None = Field(default=None, alias="model_config")
+
+
+class RetryTurnResponse(BaseModel):
+    """触发失败轮次重试后的响应体。"""
+
+    conversation_id: int
+    turn_id: str
+    status: ConversationStatus
+
+
 class TurnDecisionsResponse(BaseModel):
     """整轮卡片提交决策后的执行响应体。"""
 
@@ -226,19 +246,28 @@ class SystemModelDefaultsView(BaseModel):
     configured: bool
 
 
-class FetchModelsRequest(BaseModel):
-    """拉取自定义 OpenAI 兼容端点可用模型列表请求体，仅当次请求内存使用。"""
+def _validate_optional_http_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if not (cleaned.startswith("http://") or cleaned.startswith("https://")) or len(cleaned.split("://", 1)[1]) == 0:
+        raise ValueError("接口地址必须为合法的 http:// 或 https:// URL")
+    return cleaned
 
-    base_url: str = Field(min_length=1, max_length=512)
+
+class FetchModelsRequest(BaseModel):
+    """拉取自定义模型服务可用模型列表请求体，仅当次请求内存使用。"""
+
+    provider: ModelProviderType = "openai-compatible"
+    base_url: str | None = Field(default=None, max_length=512)
     api_key: str = Field(min_length=1, max_length=512, repr=False)
 
     @field_validator("base_url")
     @classmethod
-    def validate_http_url(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not (cleaned.startswith("http://") or cleaned.startswith("https://")) or len(cleaned.split("://", 1)[1]) == 0:
-            raise ValueError("接口地址必须为合法的 http:// 或 https:// URL")
-        return cleaned
+    def validate_http_url(cls, value: str | None) -> str | None:
+        return _validate_optional_http_url(value)
 
     @field_validator("api_key")
     @classmethod
@@ -248,8 +277,60 @@ class FetchModelsRequest(BaseModel):
             raise ValueError("API Key 不能为空")
         return cleaned
 
+    @model_validator(mode="after")
+    def require_base_url_for_openai_compatible(self) -> FetchModelsRequest:
+        if self.provider == "openai-compatible" and not self.base_url:
+            raise ValueError("OpenAI 兼容协议必须填写 Base URL")
+        return self
+
 
 class FetchModelsResponse(BaseModel):
-    """自定义模型列表拉取响应体。"""
+    """自定义模型列表拉取响应体；若自动规范化或补全了路径，返回 resolved_base_url 供前端同步。"""
 
     models: list[str] = Field(default_factory=list)
+    resolved_base_url: str | None = None
+
+
+class TestModelConnectionRequest(BaseModel):
+    """真实对话连通性测试请求体，仅当次请求内存使用，不落库不入日志。"""
+
+    provider: ModelProviderType = "openai-compatible"
+    base_url: str | None = Field(default=None, max_length=512)
+    api_key: str = Field(min_length=1, max_length=512, repr=False)
+    model: str = Field(min_length=1, max_length=128)
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_http_url(cls, value: str | None) -> str | None:
+        return _validate_optional_http_url(value)
+
+    @field_validator("api_key")
+    @classmethod
+    def trim_api_key(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("API Key 不能为空")
+        return cleaned
+
+    @field_validator("model")
+    @classmethod
+    def trim_model(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Model Name 不能为空")
+        return cleaned
+
+    @model_validator(mode="after")
+    def require_base_url_for_openai_compatible(self) -> TestModelConnectionRequest:
+        if self.provider == "openai-compatible" and not self.base_url:
+            raise ValueError("OpenAI 兼容协议必须填写 Base URL")
+        return self
+
+
+class TestModelConnectionResponse(BaseModel):
+    """真实对话连通性测试响应体。"""
+
+    ok: bool = True
+    latency_ms: int
+    reply_preview: str = ""
+    resolved_base_url: str | None = None

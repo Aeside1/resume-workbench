@@ -35,3 +35,20 @@ export const FOCUS_EXIT_TO: TargetAndTransition = { opacity: 0, y: -8 }
 export const CONTENT_SETTLE_TRANSITION: Transition = { duration: 0.18, ease: 'easeOut' }
 export const CONTENT_SETTLE_FROM: TargetAndTransition = { opacity: 0, y: 6 }
 export const CONTENT_SETTLE_TO: TargetAndTransition = { opacity: 1, y: 0 }
+
+/**
+ * 折叠/展开容器（如长正文预览展开、历史摘要行展开）共用过渡：
+ * 复用全站 `EASE_OUT_SMOOTH` 曲线，受根级 `<MotionConfig reducedMotion="user">` 统一托管。
+ */
+export const DISCLOSURE_TRANSITION: Transition = { duration: 0.22, ease: EASE_OUT_SMOOTH }
+
+/**
+ * 同轮多张确认卡片切换的水平轻滑过渡：
+ * 0.18s、14px 方向位移 + 淡入，连续翻页无阻塞，受根级 `<MotionConfig reducedMotion="user">` 托管。
+ */
+export const CARD_SWITCH_TRANSITION: Transition = { duration: 0.18, ease: EASE_OUT_SMOOTH }
+
+/**
+ * 浮层菜单（+ 收纳菜单、@ 经历选择、/ 快捷任务、模型选择器）与遮罩的轻盈弹出过渡。
+ */
+export const POPOVER_TRANSITION: Transition = { duration: 0.15, ease: EASE_OUT_SMOOTH }

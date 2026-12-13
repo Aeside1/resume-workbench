@@ -248,3 +248,24 @@ def test_compaction_preserves_tool_pairs_and_db_events_intact():
             )
     finally:
         reset_engine_config()
+
+
+def test_default_compaction_policy_uses_model_window_fractions():
+    """验证默认上下文压缩策略按模型窗口比例触发，不设置过短的 40/80 条消息硬上限。"""
+    compactor = OfficialHarnessHistoryCompactor()
+    caps = compactor.build_capabilities()
+    clear_cap, window_cap = caps[1], caps[2]
+
+    assert clear_cap.max_messages is None
+    assert clear_cap.max_tokens is None
+    assert clear_cap.max_fraction == 0.65
+    assert clear_cap.fallback_context_window == 128_000
+    assert clear_cap.keep_pairs == 6
+    assert clear_cap.min_clear_tokens == 2_000
+
+    assert window_cap.max_messages is None
+    assert window_cap.max_tokens is None
+    assert window_cap.max_fraction == 0.80
+    assert window_cap.fallback_context_window == 128_000
+    assert window_cap.keep_messages == 40
+    assert window_cap.preserve_first_user_message is True

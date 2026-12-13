@@ -21,6 +21,7 @@
     "@milkdown/preset-gfm": "^7.22.1",
     "@milkdown/prose": "7.22.1",
     "@milkdown/react": "^7.22.1",
+    "@tailwindcss/typography": "^0.5.20",
     "@vitejs/plugin-react": "4.3.4",
     "framer-motion": "^13.2.0",
     "lucide-react": "^1.45.0",

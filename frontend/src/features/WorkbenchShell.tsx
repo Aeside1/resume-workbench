@@ -17,7 +17,12 @@ import { FocusTopbar, type FocusBreadcrumbLevel } from './FocusTopbar'
 import { GuestBanner } from './GuestBanner'
 import { WorkAreaHeader } from './WorkAreaHeader'
 import { ConversationWorkspace } from './conversation/ConversationWorkspace'
-import { DEFAULT_SYSTEM_MODEL_NAME } from './conversation/modelSettings'
+import {
+  DEFAULT_SYSTEM_MODEL_NAME,
+  DEFAULT_SYSTEM_PROVIDER,
+  formatProviderDisplayName,
+  type SystemModelDefaultsInfo
+} from './conversation/modelSettings'
 import { ModelSettingsModal } from './conversation/ModelSettingsModal'
 import { ExperienceHubPanel } from './hub/ExperienceHubPanel'
 import { GuestPlanGate } from './plans/GuestPlanGate'
@@ -44,15 +49,28 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
   const [isCanvasDirty, setIsCanvasDirty] = useState(false)
   const [isModelSettingsOpen, setIsModelSettingsOpen] = useState(false)
   const [modelSettingsRevision, setModelSettingsRevision] = useState(0)
-  const [defaultModelName, setDefaultModelName] = useState(DEFAULT_SYSTEM_MODEL_NAME)
+  const [systemModelDefaults, setSystemModelDefaults] = useState<SystemModelDefaultsInfo>({
+    provider: DEFAULT_SYSTEM_PROVIDER,
+    model: DEFAULT_SYSTEM_MODEL_NAME,
+    configured: true
+  })
 
   useEffect(() => {
     if (isGuest) return
     Promise.resolve(api.systemModelDefaults(session.token))
       .then((res) => {
-        if (res && typeof res.model === 'string' && res.model.trim()) {
-          setDefaultModelName(res.model.trim())
-        }
+        if (!res || typeof res !== 'object') return
+        setSystemModelDefaults((prev) => ({
+          provider:
+            typeof res.provider === 'string' && res.provider.trim()
+              ? res.provider.trim()
+              : prev.provider,
+          model:
+            typeof res.model === 'string' && res.model.trim()
+              ? res.model.trim()
+              : prev.model,
+          configured: typeof res.configured === 'boolean' ? res.configured : prev.configured
+        }))
       })
       .catch(() => {})
   }, [isGuest, session.token])
@@ -152,14 +170,18 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
     setIsModelSettingsOpen(true)
   }, [isGuest])
 
-  const handleModelSettingsSaved = useCallback((usingPersonalModel: boolean) => {
-    setModelSettingsRevision((prev) => prev + 1)
-    toast.success(
-      usingPersonalModel
-        ? '已保存个人模型配置，仅存储在当前浏览器本地'
-        : '已切换为系统默认模型（DeepSeek）'
-    )
-  }, [])
+  const handleModelSettingsSaved = useCallback(
+    (usingPersonalModel: boolean) => {
+      setModelSettingsRevision((prev) => prev + 1)
+      const providerLabel = formatProviderDisplayName(systemModelDefaults.provider)
+      toast.success(
+        usingPersonalModel
+          ? '已保存并启用个人模型配置（仅保存在当前浏览器本地）'
+          : `已切换为系统默认模型（${providerLabel} · ${systemModelDefaults.model}）`
+      )
+    },
+    [systemModelDefaults.model, systemModelDefaults.provider]
+  )
 
   const navigationItems: AppNavItem[] = [
     {
@@ -259,7 +281,8 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
               onRequestAuth={onRequestAuth}
               onExploreSamples={isGuest ? () => handleNavClick('experiences') : undefined}
               modelSettingsRevision={modelSettingsRevision}
-              defaultModelName={defaultModelName}
+              defaultModelName={systemModelDefaults.model}
+              systemModelDefaults={systemModelDefaults}
               onOpenModelSettings={handleOpenSettings}
             />
           )}
@@ -374,7 +397,8 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
         <ModelSettingsModal
           isOpen={isModelSettingsOpen}
           token={session.token}
-          defaultModelName={defaultModelName}
+          defaultModelName={systemModelDefaults.model}
+          systemModelDefaults={systemModelDefaults}
           onClose={() => setIsModelSettingsOpen(false)}
           onSaved={handleModelSettingsSaved}
         />

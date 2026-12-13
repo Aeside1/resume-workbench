@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, Field
 
@@ -39,6 +39,7 @@ class ConfirmationCardPayload(BaseModel):
     turn_id: str
     operation: ProposalOperation
     target_level: ProposalTargetLevel
+    group_type: Literal["internship", "project"] | None = None
     target_id: int | None = None
     parent_id: int | None = None
     path_names: list[str] = Field(default_factory=list)
@@ -150,19 +151,36 @@ class RuntimeModelConfig:
     model: str
     api_key: str | None = field(default=None, repr=False)
     base_url: str | None = None
+    context_window: int | None = None
 
     @property
     def model_spec(self) -> str:
         """返回标准 provider:model 标识。"""
         return f"{self.provider}:{self.model}"
 
-    def safe_summary(self) -> dict[str, str | None]:
+    def safe_summary(self) -> dict[str, str | int | None]:
         """返回不含任何密钥的脱敏摘要，仅用于诊断或测试校验。"""
-        return {"provider": self.provider, "model": self.model, "base_url": self.base_url}
+        return {
+            "provider": self.provider,
+            "model": self.model,
+            "base_url": self.base_url,
+            "context_window": self.context_window,
+        }
 
 
 class ModelConfigurationError(Exception):
     """模型协议或默认服务端密钥不可用时抛出的配置异常。"""
+
+
+def normalize_provider_base_url(base_url: str) -> str:
+    """规范化用户填写的模型服务 Base URL：去首尾空白与多余尾斜杠，剥离误贴的接口路径尾缀。"""
+    normalized = base_url.strip().rstrip("/")
+    lower = normalized.lower()
+    for suffix in ("/chat/completions", "/completions", "/messages", "/models"):
+        if lower.endswith(suffix):
+            normalized = normalized[: -len(suffix)].rstrip("/")
+            break
+    return normalized
 
 
 def resolve_runtime_model_config(
@@ -171,6 +189,7 @@ def resolve_runtime_model_config(
     model: str | None = None,
     api_key: str | None = None,
     base_url: str | None = None,
+    context_window: int | None = None,
     require_api_key: bool = True,
 ) -> RuntimeModelConfig:
     """解析并合并请求级自备模型配置与系统默认模型配置。"""
@@ -191,7 +210,11 @@ def resolve_runtime_model_config(
 
     key_env, base_url_env = _PROVIDER_ENV_KEYS[resolved_provider]
     resolved_key = (api_key or "").strip() or os.getenv(key_env, "").strip() or None
-    resolved_base_url = (base_url or "").strip() or os.getenv(base_url_env, "").strip() or None
+    raw_base_url = (base_url or "").strip() or os.getenv(base_url_env, "").strip() or None
+    resolved_base_url = normalize_provider_base_url(raw_base_url) if raw_base_url else None
+    resolved_context_window = (
+        context_window if isinstance(context_window, int) and context_window >= 4096 else None
+    )
 
     if require_api_key and not resolved_key:
         raise ModelConfigurationError(
@@ -203,4 +226,92 @@ def resolve_runtime_model_config(
         model=resolved_model,
         api_key=resolved_key,
         base_url=resolved_base_url,
+        context_window=resolved_context_window,
     )
+
+
+@dataclass(frozen=True)
+class ModelListAdapter:
+    """按模型协议封装的模型列表探测适配器（下沉协议差异，避免业务层出现 provider 分支，ADR 009 §2.2）。"""
+
+    default_base_url: str
+    fallback_v1: bool
+    build_headers: Callable[[str], dict[str, str]]
+    build_models_url: Callable[[str], str]
+    parse_models: Callable[[Any], list[str]]
+
+
+def _parse_openai_models_payload(body: Any) -> list[str]:
+    items = body.get("data") if isinstance(body, dict) else body if isinstance(body, list) else None
+    if not isinstance(items, list):
+        raise ValueError("模型服务返回了非预期格式的模型列表")
+    return sorted(
+        {
+            item["id"].strip()
+            for item in items
+            if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].strip()
+        }
+    )
+
+
+def _parse_google_models_payload(body: Any) -> list[str]:
+    raw_models = body.get("models") if isinstance(body, dict) else None
+    if not isinstance(raw_models, list):
+        raise ValueError("Google 模型服务返回了非预期格式的模型列表")
+    model_ids: set[str] = set()
+    for item in raw_models:
+        if not isinstance(item, dict):
+            continue
+        methods = item.get("supportedGenerationMethods")
+        if isinstance(methods, list) and methods and "generateContent" not in methods:
+            continue
+        raw_name = item.get("name")
+        if isinstance(raw_name, str) and raw_name.strip():
+            cleaned_id = raw_name.strip().removeprefix("models/").strip()
+            if cleaned_id:
+                model_ids.add(cleaned_id)
+    return sorted(model_ids)
+
+
+def _openai_list_adapter(default_base_url: str) -> ModelListAdapter:
+    return ModelListAdapter(
+        default_base_url=default_base_url,
+        fallback_v1=True,
+        build_headers=lambda api_key: {"Authorization": f"Bearer {api_key}"},
+        build_models_url=lambda base: f"{base}/models",
+        parse_models=_parse_openai_models_payload,
+    )
+
+
+_MODEL_LIST_ADAPTERS: dict[str, ModelListAdapter] = {
+    "openai-compatible": _openai_list_adapter(""),
+    "openai": _openai_list_adapter("https://api.openai.com/v1"),
+    "deepseek": _openai_list_adapter("https://api.deepseek.com/v1"),
+    "anthropic": ModelListAdapter(
+        default_base_url="https://api.anthropic.com",
+        fallback_v1=False,
+        build_headers=lambda api_key: {
+            "x-api-key": api_key,
+            "anthropic-version": "2023-06-01",
+        },
+        build_models_url=lambda base: f"{base}/models" if base.endswith("/v1") else f"{base}/v1/models",
+        parse_models=_parse_openai_models_payload,
+    ),
+    "google": ModelListAdapter(
+        default_base_url="https://generativelanguage.googleapis.com",
+        fallback_v1=False,
+        build_headers=lambda api_key: {"x-goog-api-key": api_key},
+        build_models_url=lambda base: (
+            f"{base}/models" if base.endswith("/v1beta") or base.endswith("/v1") else f"{base}/v1beta/models"
+        ),
+        parse_models=_parse_google_models_payload,
+    ),
+}
+
+
+def get_model_list_adapter(provider: str) -> ModelListAdapter:
+    """按协议名查表获取模型列表适配器。"""
+    adapter = _MODEL_LIST_ADAPTERS.get(provider)
+    if adapter is None:
+        raise ModelConfigurationError(f"不支持的模型协议: {provider}")
+    return adapter

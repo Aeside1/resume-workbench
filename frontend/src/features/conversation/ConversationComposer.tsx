@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react'
 import { Button, CloseIcon, Input, TextArea } from '@heroui/react'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertCircle,
   ArrowUp,
@@ -17,6 +18,7 @@ import {
   Sparkles
 } from 'lucide-react'
 import type { ContextRefItem, TextAttachmentView } from '../../api'
+import { POPOVER_TRANSITION } from '../motion'
 import {
   applySlashPrompt,
   detectComposerTrigger,
@@ -31,7 +33,10 @@ import {
 } from './conversationState'
 import {
   DEFAULT_SYSTEM_MODEL_NAME,
-  type StoredPersonalModelState
+  DEFAULT_SYSTEM_PROVIDER,
+  formatProviderDisplayName,
+  type StoredPersonalModelState,
+  type SystemModelDefaultsInfo
 } from './modelSettings'
 import {
   TEXT_ATTACHMENT_ACCEPT,
@@ -58,9 +63,10 @@ export type ConversationComposerProps = {
   experienceLoading: boolean
   onEnsureExperienceTree: () => void
   defaultModelName?: string
+  systemModelDefaults?: SystemModelDefaultsInfo
   personalModelState?: StoredPersonalModelState | null
   onSelectDefaultModel?: () => void
-  onSelectCustomModel?: (modelName: string) => void
+  onSelectCustomModel?: (modelName: string, profileId?: string) => void
   onOpenModelSettings?: () => void
   inputRef: RefObject<HTMLTextAreaElement | null>
   onSend: () => void
@@ -92,6 +98,7 @@ export function ConversationComposer({
   experienceLoading,
   onEnsureExperienceTree,
   defaultModelName = DEFAULT_SYSTEM_MODEL_NAME,
+  systemModelDefaults,
   personalModelState = null,
   onSelectDefaultModel,
   onSelectCustomModel,
@@ -315,29 +322,26 @@ export function ConversationComposer({
   const filteredTree = filterExperienceTree(experienceTree, filterQuery)
   const filteredPrompts = filterSlashPrompts(filterQuery)
 
-  const hasPersonalCreds = Boolean(
-    personalModelState && personalModelState.baseUrl && personalModelState.apiKey
-  )
+  const personalProfiles = personalModelState?.profiles ?? []
+  const hasPersonalCreds = personalProfiles.length > 0
+  const activePersonalProfile =
+    personalProfiles.find((p) => p.id === personalModelState?.activeProfileId) ??
+    personalProfiles[0] ??
+    null
   const isUsingCustomModel = Boolean(
     hasPersonalCreds &&
       personalModelState?.mode === 'custom' &&
-      personalModelState?.modelName
+      activePersonalProfile?.modelName
   )
+  const resolvedSystemDefaults: SystemModelDefaultsInfo = systemModelDefaults ?? {
+    provider: DEFAULT_SYSTEM_PROVIDER,
+    model: defaultModelName,
+    configured: true
+  }
+  const systemProviderLabel = formatProviderDisplayName(resolvedSystemDefaults.provider)
   const activeModelName = isUsingCustomModel
-    ? personalModelState!.modelName
-    : defaultModelName
-  const customModels = hasPersonalCreds
-    ? Array.from(
-        new Set(
-          [
-            ...(personalModelState?.availableModels ?? []),
-            personalModelState?.modelName ?? ''
-          ]
-            .map((m) => m.trim())
-            .filter(Boolean)
-        )
-      )
-    : []
+    ? activePersonalProfile!.modelName
+    : resolvedSystemDefaults.model
 
   const canSend = !disabled && (Boolean(value.trim()) || pendingAttachments.length > 0)
 
@@ -367,12 +371,18 @@ export function ConversationComposer({
           }}
         />
 
-        {activeMenu === 'add' && !disabled && (
-          <div
-            className="conversation-picker-popover conversation-add-popover"
-            role="menu"
-            aria-label="添加到上下文"
-          >
+        <AnimatePresence>
+          {activeMenu === 'add' && !disabled && (
+            <motion.div
+              key="popover-add"
+              className="conversation-picker-popover conversation-add-popover"
+              role="menu"
+              aria-label="添加到上下文"
+              initial={{ opacity: 0, y: 6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 4, scale: 0.98 }}
+              transition={POPOVER_TRANSITION}
+            >
             <div className="conversation-picker-head">
               <span className="conversation-picker-title">添加到上下文</span>
             </div>
@@ -408,14 +418,19 @@ export function ConversationComposer({
                 <span className="conversation-add-shortcut" aria-hidden="true">/</span>
               </button>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {activeMenu === 'mention' && !disabled && (
-          <div
+          <motion.div
+            key="popover-mention"
             className="conversation-picker-popover"
             role="dialog"
             aria-label="选择引用的经历"
+            initial={{ opacity: 0, y: 6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.98 }}
+            transition={POPOVER_TRANSITION}
           >
             <div className="conversation-picker-head">
               <span className="conversation-picker-title">引用已有经历</span>
@@ -633,14 +648,19 @@ export function ConversationComposer({
                 })
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
         {activeMenu === 'slash' && !disabled && (
-          <div
+          <motion.div
+            key="popover-slash"
             className="conversation-picker-popover"
             role="menu"
             aria-label="快捷任务提示"
+            initial={{ opacity: 0, y: 6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.98 }}
+            transition={POPOVER_TRANSITION}
           >
             <div className="conversation-picker-head">
               <span className="conversation-picker-title">快捷任务提示</span>
@@ -675,14 +695,19 @@ export function ConversationComposer({
                 ))
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
         {activeMenu === 'model' && !isRunning && (
-          <div
+          <motion.div
+            key="popover-model"
             className="conversation-picker-popover conversation-picker-popover--model"
             role="dialog"
             aria-label="选择对话模型"
+            initial={{ opacity: 0, y: 6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.98 }}
+            transition={POPOVER_TRANSITION}
           >
             <div className="conversation-picker-head">
               <span className="conversation-picker-title">选择对话模型</span>
@@ -712,50 +737,76 @@ export function ConversationComposer({
                 >
                   <Cpu size={14} aria-hidden="true" className="conversation-picker-icon" />
                   <span className="conversation-picker-item-label">
-                    DeepSeek · {defaultModelName}
+                    {systemProviderLabel} · {resolvedSystemDefaults.model}
                   </span>
-                  <span className="conversation-picker-item-kind">系统默认</span>
+                  <span className="conversation-picker-item-kind">
+                    {resolvedSystemDefaults.configured ? '系统默认' : '未配置密钥'}
+                  </span>
                   {!isUsingCustomModel && (
                     <Check size={14} aria-hidden="true" className="conversation-picker-check" />
                   )}
                 </button>
               </div>
 
-              <div className="conversation-picker-section">
-                <div className="conversation-picker-section-title">个人配置</div>
-                {!hasPersonalCreds ? (
+              {!hasPersonalCreds ? (
+                <div className="conversation-picker-section">
+                  <div className="conversation-picker-section-title">个人配置</div>
                   <p className="conversation-picker-empty is-compact">尚未配置个人 API Key</p>
-                ) : customModels.length === 0 ? (
-                  <p className="conversation-picker-empty is-compact">
-                    已配置密钥，请在设置中拉取或填写模型名
-                  </p>
-                ) : (
-                  customModels.map((modelId) => {
-                    const selected =
-                      isUsingCustomModel && personalModelState?.modelName === modelId
-                    return (
-                      <button
-                        key={modelId}
-                        type="button"
-                        role="option"
-                        aria-selected={selected}
-                        className={`conversation-picker-item ${selected ? 'is-selected' : ''}`}
-                        onClick={() => {
-                          onSelectCustomModel?.(modelId)
-                          closeMenu()
-                        }}
-                      >
-                        <Sparkles size={14} aria-hidden="true" className="conversation-picker-icon" />
-                        <span className="conversation-picker-item-label">{modelId}</span>
-                        <span className="conversation-picker-item-kind">个人模型</span>
-                        {selected && (
-                          <Check size={14} aria-hidden="true" className="conversation-picker-check" />
-                        )}
-                      </button>
+                </div>
+              ) : (
+                personalProfiles.map((prof) => {
+                  const profModels = Array.from(
+                    new Set(
+                      [...(prof.availableModels ?? []), prof.modelName ?? '']
+                        .map((m) => m.trim())
+                        .filter(Boolean)
                     )
-                  })
-                )}
-              </div>
+                  )
+                  const sectionTitle =
+                    personalProfiles.length > 1
+                      ? `${prof.name} · ${formatProviderDisplayName(prof.provider)}`
+                      : `个人配置 · ${prof.name}`
+                  return (
+                    <div key={prof.id} className="conversation-picker-section">
+                      <div className="conversation-picker-section-title">{sectionTitle}</div>
+                      {profModels.length === 0 ? (
+                        <p className="conversation-picker-empty is-compact">
+                          已配置密钥，请在设置中拉取或填写模型名
+                        </p>
+                      ) : (
+                        profModels.map((modelId) => {
+                          const selected =
+                            isUsingCustomModel &&
+                            activePersonalProfile?.id === prof.id &&
+                            activePersonalProfile?.modelName === modelId
+                          return (
+                            <button
+                              key={`${prof.id}:${modelId}`}
+                              type="button"
+                              role="option"
+                              aria-selected={selected}
+                              className={`conversation-picker-item ${selected ? 'is-selected' : ''}`}
+                              onClick={() => {
+                                onSelectCustomModel?.(modelId, prof.id)
+                                closeMenu()
+                              }}
+                            >
+                              <Sparkles size={14} aria-hidden="true" className="conversation-picker-icon" />
+                              <span className="conversation-picker-item-label">{modelId}</span>
+                              <span className="conversation-picker-item-kind">
+                                {personalProfiles.length > 1 ? prof.name : '个人模型'}
+                              </span>
+                              {selected && (
+                                <Check size={14} aria-hidden="true" className="conversation-picker-check" />
+                              )}
+                            </button>
+                          )
+                        })
+                      )}
+                    </div>
+                  )
+                })
+              )}
             </div>
 
             {onOpenModelSettings && (
@@ -774,8 +825,9 @@ export function ConversationComposer({
                 </Button>
               </div>
             )}
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
 
         {attachmentError && (
           <div className="conversation-attachment-error" role="alert">

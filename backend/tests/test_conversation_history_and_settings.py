@@ -209,10 +209,11 @@ def test_personal_model_config_propagation_and_zero_persistence_even_on_error(ca
                 ("openai-compatible", "qwen-max", "https://dashscope.aliyuncs.com/compatible-mode/v1", personal_key),
                 ("openai-compatible", "broken-model", "https://invalid-endpoint.example.com/v1", personal_key),
             ]
-            # 错误 SSE 事件已脱敏，绝不泄露个人 API Key
+            # 错误 SSE 事件已结构化且脱敏，绝不泄露个人 API Key
             err_events = [p for _, n, p in _parse_sse(raw_err_sse) if n == "error"]
             assert len(err_events) == 1
-            assert "[REDACTED]" in err_events[0]["message"]
+            assert err_events[0]["code"] == "auth_failed"
+            assert "[REDACTED]" in err_events[0]["detail"]
             assert personal_key not in raw_err_sse
 
             # 逐表检查数据库全部相关表与 caplog 均零出现个人 API Key
@@ -317,13 +318,26 @@ def test_fetch_provider_models_fallback_sanitization_and_zero_leak(monkeypatch, 
             json={"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/", "api_key": custom_key},
         )
         assert ok_resp.status_code == 200
-        assert ok_resp.json() == {"models": ["qwen-max", "qwen-plus"]}
+        assert ok_resp.json() == {
+            "models": ["qwen-max", "qwen-plus"],
+            "resolved_base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        }
         assert seen_requests[-1] == (
             "https://dashscope.aliyuncs.com/compatible-mode/v1/models",
             f"Bearer {custom_key}",
         )
 
-        # Case 2: base_url 不以 /v1 结尾且 /models 返回 404 时自动回退 /v1/models
+        # Case 1b: 误贴 /chat/completions 后缀时自动剥离规范化
+        stripped_resp = client.post(
+            "/api/conversations/models",
+            headers=headers,
+            json={"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", "api_key": custom_key},
+        )
+        assert stripped_resp.status_code == 200
+        assert stripped_resp.json()["resolved_base_url"] == "https://dashscope.aliyuncs.com/compatible-mode/v1"
+        assert seen_requests[-1][0] == "https://dashscope.aliyuncs.com/compatible-mode/v1/models"
+
+        # Case 2: base_url 不以 /v1 结尾且 /models 返回 404 时自动回退 /v1/models 并回传 resolved_base_url
         seen_requests.clear()
 
         def handle_fallback(request: httpx.Request) -> httpx.Response:
@@ -339,11 +353,32 @@ def test_fetch_provider_models_fallback_sanitization_and_zero_leak(monkeypatch, 
             json={"base_url": "https://proxy.example.com", "api_key": custom_key},
         )
         assert fb_resp.status_code == 200
-        assert fb_resp.json() == {"models": ["gpt-4o", "gpt-4o-mini"]}
+        assert fb_resp.json() == {
+            "models": ["gpt-4o", "gpt-4o-mini"],
+            "resolved_base_url": "https://proxy.example.com/v1",
+        }
         assert [url for url, _ in seen_requests] == [
             "https://proxy.example.com/models",
             "https://proxy.example.com/v1/models",
         ]
+
+        # Case 2b: 上游返回 HTML 错误页时转为友好提示而非原样暴露 HTML 源码
+        def handle_html_502(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                502,
+                text="<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1></body></html>",
+                headers={"content-type": "text/html"},
+            )
+
+        monkeypatch.setattr("app.conversation_service.httpx.AsyncClient", make_client_factory(handle_html_502))
+        html_resp = client.post(
+            "/api/conversations/models",
+            headers=headers,
+            json={"base_url": "https://proxy.example.com/v1", "api_key": custom_key},
+        )
+        assert html_resp.status_code == 502
+        assert "<html>" not in html_resp.text
+        assert "网页响应" in html_resp.text
 
         # Case 3: 上游 401 与含密钥的 500/网络异常均严格脱敏，绝不泄露 custom_key
         def handle_401(request: httpx.Request) -> httpx.Response:
@@ -392,3 +427,124 @@ def test_fetch_provider_models_fallback_sanitization_and_zero_leak(monkeypatch, 
             assert db.query(WorkContent).count() == 0
             assert db.query(ResumeDescription).count() == 0
         assert custom_key not in caplog.text
+
+
+def test_multiprotocol_fetch_models_connection_probe_and_context_window(monkeypatch, caplog):
+    """验证 Anthropic/Google 协议拉取模型、真实连通性探测接口及用户自填 context_window 按百分比驱动压缩。"""
+    caplog.set_level(logging.DEBUG)
+    secret_key = "sk-probe-secret-9999"
+    real_async_client = httpx.AsyncClient
+    seen_headers: list[dict[str, str]] = []
+
+    def make_client_factory(handler):
+        def _factory(*args, **kwargs):
+            return real_async_client(transport=httpx.MockTransport(handler), timeout=kwargs.get("timeout", 15.0))
+
+        return _factory
+
+    # 验证 context_window 传入压缩器时绑定到 65% / 80% 两个官方能力
+    from app.agent_history import default_history_compactor
+
+    compactor = default_history_compactor(context_window=200_000)
+    caps = compactor.build_capabilities()
+    clear_cap, window_cap = caps[1], caps[2]
+    assert clear_cap.context_window == 200_000
+    assert clear_cap.max_fraction == 0.65
+    assert window_cap.context_window == 200_000
+    assert window_cap.max_fraction == 0.80
+
+    with TestClient(app) as client:
+        headers = _register_user(client, "multi_proto@example.com")
+
+        # 1. Anthropic 协议：可留空 base_url，使用 x-api-key + anthropic-version
+        def handle_anthropic(request: httpx.Request) -> httpx.Response:
+            seen_headers.append(dict(request.headers))
+            assert str(request.url) == "https://api.anthropic.com/v1/models"
+            assert request.headers.get("x-api-key") == secret_key
+            assert request.headers.get("anthropic-version") == "2023-06-01"
+            return httpx.Response(200, json={"data": [{"id": "claude-sonnet-4-5"}, {"id": "claude-haiku-4-5"}]})
+
+        monkeypatch.setattr("app.conversation_service.httpx.AsyncClient", make_client_factory(handle_anthropic))
+        ant_resp = client.post(
+            "/api/conversations/models",
+            headers=headers,
+            json={"provider": "anthropic", "api_key": secret_key},
+        )
+        assert ant_resp.status_code == 200
+        assert ant_resp.json()["models"] == ["claude-haiku-4-5", "claude-sonnet-4-5"]
+        assert ant_resp.json()["resolved_base_url"] == "https://api.anthropic.com"
+
+        # 2. Google Gemini 协议：过滤支持 generateContent 且剥离 models/ 前缀
+        def handle_google(request: httpx.Request) -> httpx.Response:
+            assert str(request.url) == "https://generativelanguage.googleapis.com/v1beta/models"
+            assert request.headers.get("x-goog-api-key") == secret_key
+            assert secret_key not in str(request.url)
+            return httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+                        {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
+                    ]
+                },
+            )
+
+        monkeypatch.setattr("app.conversation_service.httpx.AsyncClient", make_client_factory(handle_google))
+        gg_resp = client.post(
+            "/api/conversations/models",
+            headers=headers,
+            json={"provider": "google", "api_key": secret_key},
+        )
+        assert gg_resp.status_code == 200
+        assert gg_resp.json()["models"] == ["gemini-2.5-flash"]
+
+        # 3. POST /api/conversations/models/test 真实探测链路（成功 & 失败脱敏）
+        probed_cfgs: list[RuntimeModelConfig] = []
+
+        def probe_mock_factory(cfg: RuntimeModelConfig) -> FunctionModel:
+            probed_cfgs.append(cfg)
+
+            def sync_probe(messages: list[ModelMessage], info: AgentInfo):
+                from pydantic_ai.messages import ModelResponse, TextPart
+
+                if cfg.model == "bad-model":
+                    raise RuntimeError(f"401 Unauthorized for key={secret_key}")
+                return ModelResponse(parts=[TextPart(content="OK")])
+
+            return FunctionModel(sync_probe, model_name=cfg.model)
+
+        configure_engine(model_factory=probe_mock_factory)
+        try:
+            ok_probe = client.post(
+                "/api/conversations/models/test",
+                headers=headers,
+                json={
+                    "provider": "openai-compatible",
+                    "base_url": "https://api.example.com/v1/chat/completions",
+                    "api_key": secret_key,
+                    "model": "gpt-4.1-mini",
+                },
+            )
+            assert ok_probe.status_code == 200
+            body = ok_probe.json()
+            assert body["ok"] is True
+            assert body["latency_ms"] >= 1
+            assert body["reply_preview"] == "OK"
+            assert body["resolved_base_url"] == "https://api.example.com/v1"
+            assert probed_cfgs[-1].base_url == "https://api.example.com/v1"
+
+            bad_probe = client.post(
+                "/api/conversations/models/test",
+                headers=headers,
+                json={
+                    "provider": "openai-compatible",
+                    "base_url": "https://api.example.com/v1",
+                    "api_key": secret_key,
+                    "model": "bad-model",
+                },
+            )
+            assert bad_probe.status_code == 400
+            assert secret_key not in bad_probe.text
+            assert secret_key not in caplog.text
+        finally:
+            reset_engine_config()

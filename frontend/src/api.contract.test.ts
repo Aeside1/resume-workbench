@@ -58,8 +58,10 @@ const CONVERSATION_FRONTEND_ROUTES: Route[] = [
   { apiMethod: 'sendConversationMessage', method: 'POST', path: '/api/conversations/${conversationId}/messages' },
   { apiMethod: 'streamConversationEvents', method: 'GET', path: '/api/conversations/${conversationId}/events' },
   { apiMethod: 'submitTurnDecisions', method: 'POST', path: '/api/conversations/${conversationId}/turns/${turnId}/decisions' },
+  { apiMethod: 'retryConversationTurn', method: 'POST', path: '/api/conversations/${conversationId}/retry' },
   { apiMethod: 'systemModelDefaults', method: 'GET', path: '/api/conversations/model-defaults' },
-  { apiMethod: 'fetchCustomModels', method: 'POST', path: '/api/conversations/models' }
+  { apiMethod: 'fetchCustomModels', method: 'POST', path: '/api/conversations/models' },
+  { apiMethod: 'testCustomModelConnection', method: 'POST', path: '/api/conversations/models/test' }
 ]
 
 /** 后端已有、但本轮不由前端调用的路由（写明原因，避免路径漂移被静默忽略） */

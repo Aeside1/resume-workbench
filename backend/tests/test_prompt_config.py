@@ -15,19 +15,17 @@ from app.prompt_loader import (
 
 
 def test_system_prompt_loaded_from_external_markdown_file() -> None:
-    """验证系统提示词从独立配置文件导入，且包含完整的交互协议与建模规范。"""
+    """验证系统提示词从独立配置文件导入，且以客观机制说明覆盖三层模型与卡片流转。"""
     assert DEFAULT_WORKBENCH_SYSTEM_PROMPT_PATH.is_file()
     raw = DEFAULT_WORKBENCH_SYSTEM_PROMPT_PATH.read_text(encoding="utf-8").strip()
     assert load_workbench_system_prompt() == raw
     assert WORKBENCH_INSTRUCTIONS == raw
 
-    # 核心领域建模与前端交互协议要点
-    assert "发卡会锁定主输入框" in WORKBENCH_INSTRUCTIONS
-    assert "严禁一边发卡片锁死输入框" in WORKBENCH_INSTRUCTIONS
-    assert "has_next_layer=true" in WORKBENCH_INSTRUCTIONS
-    assert "has_next_layer=false" in WORKBENCH_INSTRUCTIONS
-    assert "绝不机械地把「N 张反馈卡」1 对 1 重写成「N 张新卡」" in WORKBENCH_INSTRUCTIONS
-    assert "同一个 `internship` 经历分组下" in WORKBENCH_INSTRUCTIONS
+    # 核心领域结构与前端协作机制说明
+    assert "底部主输入框会暂时锁定" in WORKBENCH_INSTRUCTIONS
+    assert "自动把执行结果回传给你继续下一轮" in WORKBENCH_INSTRUCTIONS
+    assert "自由合并、拆分、调整层级或改写内容" in WORKBENCH_INSTRUCTIONS
+    assert "internship" in WORKBENCH_INSTRUCTIONS
 
 
 def test_system_prompt_path_env_override_and_empty_guard(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -60,20 +58,20 @@ def test_proposal_tools_expose_parameter_descriptions() -> None:
 
     group_props = tools["propose_experience_group"].function_schema.json_schema["properties"]
     assert "internship" in group_props["type"]["description"]
-    assert "30~80" in group_props["description"]["description"]
-    assert "解锁主输入框" in group_props["has_next_layer"]["description"]
+    assert "整体角色与业务背景" in group_props["description"]["description"]
+    assert "自动继续下一轮" in group_props["has_next_layer"]["description"]
 
     content_props = tools["propose_work_content"].function_schema.json_schema["properties"]
     assert "Markdown" in content_props["detailed_record"]["description"]
-    assert "解锁主输入框" in content_props["has_next_layer"]["description"]
+    assert "自动继续下一轮" in content_props["has_next_layer"]["description"]
 
     hl_props = tools["propose_resume_highlight"].function_schema.json_schema["properties"]
     assert "角度" in hl_props["label"]["description"]
-    assert "最底层" in hl_props["has_next_layer"]["description"]
+    assert "第三层" in hl_props["has_next_layer"]["description"]
 
 
 def test_continuation_prompt_distinguishes_feedback_and_next_layer() -> None:
-    """验证续跑提示词按反馈与分层续跑场景分别给出清晰引导。"""
+    """验证续跑提示词按反馈与分层续跑场景分别给出清晰客观引导。"""
     cards = [
         ConfirmationCardPayload(
             card_id="turn_1_card_1",
@@ -101,7 +99,6 @@ def test_continuation_prompt_distinguishes_feedback_and_next_layer() -> None:
         ),
     ]
     prompt = _build_continuation_prompt(cards)
-    assert "不要机械地 1 对 1 重写卡片" in prompt
+    assert "合并、拆分、调整层级" in prompt
     assert "experience_group#42" in prompt
-    assert "不要强行发出空洞卡片" in prompt
-    assert "前端主输入框会再次锁定" in prompt
+    assert "顺畅继续推进下一批确认卡片" in prompt

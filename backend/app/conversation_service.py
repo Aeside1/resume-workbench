@@ -16,9 +16,18 @@ from .agent_contracts import (
     ConfirmationCardPayload,
     ModelConfigurationError,
     RuntimeModelConfig,
+    get_model_list_adapter,
+    normalize_provider_base_url,
     resolve_runtime_model_config,
 )
-from .agent_engine import build_protocol_model, execute_agent_turn, get_engine_config, sanitize_error_text
+from .agent_engine import (
+    build_protocol_model,
+    execute_agent_turn,
+    get_engine_config,
+    probe_model_connection,
+    sanitize_error_text,
+)
+from .agent_errors import classify_agent_error
 from .conversation_repository import ConversationRepository
 from .conversation_schemas import (
     CardDecisionItem,
@@ -28,6 +37,8 @@ from .conversation_schemas import (
     ConversationSummaryView,
     ConversationTurnCardsView,
     ModelConfigInput,
+    RetryTurnRequest,
+    RetryTurnResponse,
     SendMessageRequest,
     SendMessageResponse,
     SystemModelDefaultsView,
@@ -78,34 +89,53 @@ def _extract_upstream_error_message(resp: httpx.Response, api_key: str) -> str:
                 return sanitize_error_text(payload["message"].strip(), api_key)[:200]
     except ValueError:
         pass
-    return sanitize_error_text((resp.text or "").strip(), api_key)[:200] or f"HTTP {resp.status_code}"
+    raw_text = (resp.text or "").strip()
+    lower_text = raw_text.lower()
+    content_type = (resp.headers.get("content-type") or "").lower()
+    if "text/html" in content_type or lower_text.startswith("<!doctype") or lower_text.startswith("<html"):
+        return "上游返回了网页响应而非 OpenAI 兼容 JSON，请检查 Base URL 是否正确"
+    return sanitize_error_text(raw_text, api_key)[:200] or f"HTTP {resp.status_code}"
 
 
-async def fetch_provider_models(base_url: str, api_key: str) -> list[str]:
-    """临时使用用户提供的接口地址与密钥查询可用模型 ID 列表，不落库不入日志。"""
-    normalized = base_url.strip().rstrip("/")
-    headers = {"Authorization": f"Bearer {api_key}"}
+async def fetch_provider_models(
+    base_url: str | None,
+    api_key: str,
+    provider: str = "openai-compatible",
+) -> tuple[list[str], str]:
+    """临时使用用户提供的协议、接口地址与密钥查询可用模型 ID 列表，返回 (models, resolved_base_url)，不落库不入日志。"""
+    try:
+        adapter = get_model_list_adapter(provider)
+    except ModelConfigurationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    normalized = normalize_provider_base_url((base_url or "").strip() or adapter.default_base_url)
+    effective_base_url = normalized
+    headers = adapter.build_headers(api_key)
+    models_url = adapter.build_models_url(normalized)
 
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(f"{normalized}/models", headers=headers)
-            if resp.status_code == 404 and not normalized.endswith("/v1"):
-                resp = await client.get(f"{normalized}/v1/models", headers=headers)
+            resp = await client.get(models_url, headers=headers)
+            if adapter.fallback_v1 and resp.status_code == 404 and not normalized.endswith("/v1"):
+                v1_base = f"{normalized}/v1"
+                resp = await client.get(f"{v1_base}/models", headers=headers)
+                if resp.is_success:
+                    effective_base_url = v1_base
     except httpx.TimeoutException as exc:
-        logger.warning("Upstream /models request timed out for %s", normalized)
+        logger.warning("Upstream /models request timed out for %s (%s)", provider, normalized)
         raise HTTPException(status_code=502, detail="拉取模型列表超时，请检查接口地址或网络连通性") from exc
     except httpx.RequestError as exc:
         safe_err = sanitize_error_text(str(exc), api_key)
-        logger.warning("Upstream /models request error for %s: %s", normalized, safe_err)
+        logger.warning("Upstream /models request error for %s (%s): %s", provider, normalized, safe_err)
         raise HTTPException(status_code=502, detail=f"连接模型服务失败：{safe_err}") from exc
 
     if resp.status_code in (401, 403):
-        logger.warning("Upstream /models rejected credentials for %s (HTTP %s)", normalized, resp.status_code)
+        logger.warning("Upstream /models rejected credentials for %s (%s, HTTP %s)", provider, normalized, resp.status_code)
         raise HTTPException(status_code=400, detail="API Key 无效或无权访问该模型服务")
 
     if not resp.is_success:
         safe_err = _extract_upstream_error_message(resp, api_key)
-        logger.warning("Upstream /models failed for %s (HTTP %s): %s", normalized, resp.status_code, safe_err)
+        logger.warning("Upstream /models failed for %s (%s, HTTP %s): %s", provider, normalized, resp.status_code, safe_err)
         raise HTTPException(
             status_code=502,
             detail=f"获取模型列表失败（HTTP {resp.status_code}）：{safe_err}",
@@ -114,18 +144,53 @@ async def fetch_provider_models(base_url: str, api_key: str) -> list[str]:
     try:
         body = resp.json()
     except ValueError as exc:
-        raise HTTPException(status_code=502, detail="模型服务返回了无效的 JSON 响应") from exc
+        raise HTTPException(status_code=502, detail="模型服务返回了无效的 JSON 响应，请检查 Base URL 与协议是否匹配") from exc
 
-    items = body.get("data") if isinstance(body, dict) else None
-    if not isinstance(items, list):
-        raise HTTPException(status_code=502, detail="模型服务返回了非预期格式的模型列表")
+    try:
+        models = adapter.parse_models(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    model_ids = {
-        item["id"].strip()
-        for item in items
-        if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].strip()
-    }
-    return sorted(model_ids)
+    return models, effective_base_url
+
+
+async def test_provider_model_connection(
+    *,
+    provider: str,
+    base_url: str | None,
+    api_key: str,
+    model: str,
+) -> tuple[int, str, str | None]:
+    """发起一次真实极简对话请求验证模型连通性（不落库、不入日志），返回 (latency_ms, reply_preview, resolved_base_url)。"""
+    cleaned_base_url = normalize_provider_base_url(base_url) if (base_url and base_url.strip()) else None
+    runtime_cfg = resolve_runtime_model_config(
+        provider=provider,
+        model=model.strip(),
+        api_key=api_key.strip(),
+        base_url=cleaned_base_url,
+        require_api_key=True,
+    )
+    try:
+        latency_ms, reply_preview = await probe_model_connection(runtime_cfg)
+        return latency_ms, reply_preview, cleaned_base_url
+    except Exception as exc:
+        classified = classify_agent_error(exc, runtime_cfg, attempts=1, has_pending_cards=False)
+        status_code = (
+            400
+            if classified.code in ("auth_failed", "model_config_error") or classified.http_status in (400, 404)
+            else 502
+        )
+        logger.warning(
+            "Model connection test failed for %s:%s (%s): %s",
+            runtime_cfg.provider,
+            runtime_cfg.model,
+            classified.code,
+            classified.detail,
+        )
+        detail = classified.message
+        if classified.detail and classified.detail not in detail:
+            detail = f"{detail}（{classified.detail[:180]}）"
+        raise HTTPException(status_code=status_code, detail=detail) from exc
 
 
 def _spawn_turn_task(
@@ -171,6 +236,7 @@ def _resolve_model_config(raw: ModelConfigInput | None) -> RuntimeModelConfig:
             model=raw.model if raw else None,
             api_key=raw.api_key if raw else None,
             base_url=raw.base_url if raw else None,
+            context_window=raw.context_window if raw else None,
             require_api_key=require_key,
         )
     except ModelConfigurationError as exc:
@@ -311,7 +377,7 @@ def _build_user_prompt(
 def _build_continuation_prompt(settled_cards: list[ConfirmationCardPayload]) -> str:
     lines = ["用户已提交本轮确认卡片的全部决定，各卡片执行结果如下："]
     has_feedback = False
-    next_layer_parents: list[str] = []
+    applied_items: list[str] = []
 
     for card in settled_cards:
         path = " > ".join(card.path_names) or f"{card.target_level}"
@@ -320,8 +386,8 @@ def _build_continuation_prompt(settled_cards: list[ConfirmationCardPayload]) -> 
                 f"- 卡片 {card.card_id}（{card.operation} {card.target_level}「{path}」）："
                 f"已确认写入成功（实体 ID={card.applied_entity_id}）。"
             )
-            if card.has_next_layer and card.applied_entity_id is not None:
-                next_layer_parents.append(f"{card.target_level}#{card.applied_entity_id}（「{path}」）")
+            if card.applied_entity_id is not None:
+                applied_items.append(f"{card.target_level}#{card.applied_entity_id}（「{path}」）")
         elif card.status == "feedback":
             has_feedback = True
             lines.append(
@@ -336,22 +402,46 @@ def _build_continuation_prompt(settled_cards: list[ConfirmationCardPayload]) -> 
     guidance: list[str] = []
     if has_feedback:
         guidance.append(
-            "关于反馈重写：请综合所有反馈意见与已落库状态整体调整方案，不要机械地 1 对 1 重写卡片；"
-            "可按用户意图合并多张卡、拆分卡片或调整类型/层级。"
-            "若反馈后仍缺关键前置信息（如公司名称、归属关系），本轮可直接纯文本提问澄清而暂不发卡，把主输入框交还用户。"
+            "请结合以上执行结果与用户的反馈意图调整方案（可按需合并、拆分、调整层级，或先通过对话确认尚不清楚的信息）。"
         )
-    if next_layer_parents:
+    if applied_items:
         guidance.append(
-            f"关于继续下一层（已落库父项：{'、'.join(next_layer_parents)}）："
-            "仅在上下文已有足够真实素材时直接生成下一层确认卡片；"
-            "若缺少下一层具体细节，不要强行发出空洞卡片，请直接纯文本向用户提出 1~3 个具体问题。"
+            f"已落库资产：{'、'.join(applied_items)}。"
+            "若当前任务还有后续条目或下一层待整理内容且素材充足，请顺畅继续推进下一批确认卡片；"
+            "若本轮任务已全部完成或还需用户补充细节，请简短告知结果并结束本轮，由用户继续自由对话。"
         )
-    guidance.append(
-        "提醒：若本轮调用提案工具，前端主输入框会再次锁定，正文保持简短且不要抛出需要主输入框回答的问题；"
-        "无须对已拒绝或已完成且无需延续的项目重复提案。"
-    )
+    guidance.append("已拒绝或已完成且无需延续的项目无须重复提案。")
     lines.append("\n".join(guidance))
     return "\n".join(lines)
+
+
+def _rebuild_retry_prompt(events: list[ConversationEvent]) -> str | None:
+    """从 append-only 事件流中定位最近一次用户消息或卡片决策事件，还原待重试的完整 prompt。"""
+    for ev in reversed(events):
+        if ev.event_type == "user_message":
+            content = str(ev.payload.get("content") or "").strip()
+            if not content:
+                return None
+            raw_refs = ev.payload.get("context_refs") or []
+            context_refs = [ContextRefItem.model_validate(item) for item in raw_refs if isinstance(item, dict)]
+            raw_atts = ev.payload.get("attachments") or []
+            attachments = [
+                TextAttachmentInput(
+                    filename=str(item.get("filename") or "document.txt"),
+                    content=str(item.get("content") or ""),
+                    size_bytes=item.get("size_bytes") if isinstance(item.get("size_bytes"), int) else None,
+                )
+                for item in raw_atts
+                if isinstance(item, dict) and item.get("content")
+            ]
+            return _build_user_prompt(content, context_refs, attachments)
+        if ev.event_type == "turn_decisions":
+            raw_cards = ev.payload.get("cards") or []
+            settled = [ConfirmationCardPayload.model_validate(item) for item in raw_cards if isinstance(item, dict)]
+            if not settled:
+                return None
+            return _build_continuation_prompt(settled)
+    return None
 
 
 def _extract_turns(events: list[ConversationEvent]) -> list[ConversationTurnCardsView]:
@@ -583,9 +673,9 @@ class ConversationService:
                 },
             )
 
+        has_applied = any(c.status == "applied" for c in settled_cards)
         has_feedback = any(c.status == "feedback" for c in settled_cards)
-        has_next = any(c.status == "applied" and c.has_next_layer for c in settled_cards)
-        auto_continued = has_feedback or has_next
+        auto_continued = has_applied or has_feedback
 
         runtime_cfg: RuntimeModelConfig | None = None
         if auto_continued:
@@ -625,6 +715,43 @@ class ConversationService:
             cards=settled_cards,
             auto_continued=auto_continued,
             next_turn_id=next_turn_id,
+        )
+
+    def retry_last_failed_turn(
+        self,
+        conversation_id: int,
+        request: RetryTurnRequest | None = None,
+    ) -> RetryTurnResponse:
+        """基于最近一次失败轮次的原始触发上下文重新执行，不重复创建用户消息气泡。"""
+        conv = self._require_owned(conversation_id)
+        if conv.status == "running":
+            raise HTTPException(status_code=409, detail="当前对话正在生成回复，暂不可重试")
+        if self.repo.has_pending_or_stale_cards(conv.id):
+            raise HTTPException(status_code=409, detail="当前轮次存在待处理确认卡片，请先完成本轮决定")
+
+        events = self.repo.list_events(conv.id, after_seq=0)
+        if conv.status != "error" and not (events and events[-1].event_type == "error"):
+            raise HTTPException(status_code=409, detail="当前没有可重试的失败轮次")
+
+        retry_prompt = _rebuild_retry_prompt(events)
+        if not retry_prompt:
+            raise HTTPException(status_code=409, detail="无法定位可重试的原始请求，请直接发送新消息")
+
+        runtime_cfg = _resolve_model_config(request.runtime_model_config if request else None)
+        next_turn_id = f"turn_{uuid.uuid4().hex[:12]}"
+        self.repo.update_status(conv.id, status="running", active_turn_id=next_turn_id)
+
+        _spawn_turn_task(
+            conversation_id=conv.id,
+            user_id=self.user.id,
+            turn_id=next_turn_id,
+            prompt=retry_prompt,
+            runtime_cfg=runtime_cfg,
+        )
+        return RetryTurnResponse(
+            conversation_id=conv.id,
+            turn_id=next_turn_id,
+            status="running",
         )
 
 

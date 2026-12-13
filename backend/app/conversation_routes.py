@@ -19,13 +19,22 @@ from .conversation_schemas import (
     ConversationSummaryView,
     FetchModelsRequest,
     FetchModelsResponse,
+    RetryTurnRequest,
+    RetryTurnResponse,
     SendMessageRequest,
     SendMessageResponse,
     SystemModelDefaultsView,
+    TestModelConnectionRequest,
+    TestModelConnectionResponse,
     TurnDecisionsRequest,
     TurnDecisionsResponse,
 )
-from .conversation_service import ConversationService, fetch_provider_models, get_system_model_defaults
+from .conversation_service import (
+    ConversationService,
+    fetch_provider_models,
+    get_system_model_defaults,
+    test_provider_model_connection,
+)
 from .database import SessionLocal, get_db
 from .dependencies import bearer_token, current_user
 from .models import User
@@ -97,9 +106,33 @@ async def list_provider_models(
     payload: FetchModelsRequest,
     user: User = Depends(current_user),
 ):
-    """使用当次请求传入的接口地址与密钥拉取可用模型列表，不做任何持久化或日志记录。"""
-    models = await fetch_provider_models(payload.base_url, payload.api_key)
-    return FetchModelsResponse(models=models)
+    """使用当次请求传入的协议、接口地址与密钥拉取可用模型列表，不做任何持久化或日志记录。"""
+    models, resolved_base_url = await fetch_provider_models(
+        payload.base_url,
+        payload.api_key,
+        provider=payload.provider,
+    )
+    return FetchModelsResponse(models=models, resolved_base_url=resolved_base_url)
+
+
+@router.post("/api/conversations/models/test", response_model=TestModelConnectionResponse)
+async def test_provider_model(
+    payload: TestModelConnectionRequest,
+    user: User = Depends(current_user),
+):
+    """使用当次请求传入的个人模型配置发起一次极简真实对话探测，不做任何持久化或日志记录。"""
+    latency_ms, reply_preview, resolved_base_url = await test_provider_model_connection(
+        provider=payload.provider,
+        base_url=payload.base_url,
+        api_key=payload.api_key,
+        model=payload.model,
+    )
+    return TestModelConnectionResponse(
+        ok=True,
+        latency_ms=latency_ms,
+        reply_preview=reply_preview,
+        resolved_base_url=resolved_base_url,
+    )
 
 
 @router.get("/api/conversations/{conversation_id}", response_model=ConversationDetailView)
@@ -191,5 +224,16 @@ async def submit_turn_decisions(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    """整轮一次性提交确认卡片决定；原子写库并在有反馈或下层待继续时自动续跑。"""
+    """整轮一次性提交确认卡片决定；原子写库并在存在确认或反馈卡片时自动续跑。"""
     return _service(user, db).submit_turn_decisions(conversation_id, turn_id, payload)
+
+
+@router.post("/api/conversations/{conversation_id}/retry", response_model=RetryTurnResponse, status_code=202)
+async def retry_failed_turn(
+    conversation_id: int,
+    payload: RetryTurnRequest | None = None,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """重试当前对话最近一次失败轮次，支持切换模型配置后无缝重跑且不重复写入用户消息。"""
+    return _service(user, db).retry_last_failed_turn(conversation_id, payload)

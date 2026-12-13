@@ -17,7 +17,16 @@
   "POST /api/conversations/models": {
     "request_fields": [
       "api_key",
-      "base_url"
+      "base_url",
+      "provider"
+    ]
+  },
+  "POST /api/conversations/models/test": {
+    "request_fields": [
+      "api_key",
+      "base_url",
+      "model",
+      "provider"
     ]
   },
   "POST /api/conversations/{conversation_id}/messages": {
@@ -25,6 +34,11 @@
       "attachments",
       "content",
       "context_refs",
+      "model_config"
+    ]
+  },
+  "POST /api/conversations/{conversation_id}/retry": {
+    "request_fields": [
       "model_config"
     ]
   },

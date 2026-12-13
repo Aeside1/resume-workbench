@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, CloseIcon } from '@heroui/react'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertCircle,
   Briefcase,
   ChevronDown,
   ChevronRight,
-  ChevronUp,
   FileText,
   History,
   LogIn,
   MessageSquare,
+  RotateCcw,
+  Settings,
   Sparkles
 } from 'lucide-react'
 import {
@@ -21,6 +23,13 @@ import {
   type TextAttachmentView
 } from '../../api'
 import { isGuestSession, type Session } from '../../session'
+import {
+  CONTENT_SETTLE_FROM,
+  CONTENT_SETTLE_TO,
+  CONTENT_SETTLE_TRANSITION,
+  DISCLOSURE_TRANSITION,
+  POPOVER_TRANSITION
+} from '../motion'
 import { useMediaQuery } from '../useMediaQuery'
 import { ConfirmCardBody, SafeMarkdown } from './ConfirmCardBody'
 import { ConfirmCardDeck } from './ConfirmCardDeck'
@@ -28,11 +37,11 @@ import { ConversationComposer } from './ConversationComposer'
 import { ConversationHistorySidebar } from './ConversationHistorySidebar'
 import {
   applyConversationEvent,
+  applyRetryStarted,
   applySettledTurn,
   applyTurnConflicts,
   clearActiveConversationStorage,
   createEmptyConversationState,
-  deriveConversationContextTags,
   formatContextRefLabel,
   formatConversationError,
   hydrateConversationState,
@@ -42,14 +51,18 @@ import {
   type ConversationViewState,
   type ExperienceContextGroupNode,
   type ExperienceContextWorkNode,
-  type ToolStepItem
+  type ToolStepItem,
+  type TurnErrorState
 } from './conversationState'
 import {
   DEFAULT_SYSTEM_MODEL_NAME,
+  DEFAULT_SYSTEM_PROVIDER,
   loadPersonalModelState,
   readRuntimeModelConfigPayload,
   selectPersonalModelName,
-  setPersonalModelMode
+  selectPersonalProfileModel,
+  setPersonalModelMode,
+  type SystemModelDefaultsInfo
 } from './modelSettings'
 import { ModelSettingsModal } from './ModelSettingsModal'
 import {
@@ -60,6 +73,17 @@ import {
 } from './textAttachments'
 
 const COMPACT_MEDIA_QUERY = '(max-width: 640px)'
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'resume-conversation-sidebar-collapsed'
+
+function readSidebarCollapsedPreference(): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false
+  return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true'
+}
+
+function writeSidebarCollapsedPreference(collapsed: boolean): void {
+  if (typeof window === 'undefined' || !window.localStorage) return
+  window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed ? 'true' : 'false')
+}
 
 export type ConversationWorkspaceProps = {
   session: Session
@@ -67,6 +91,7 @@ export type ConversationWorkspaceProps = {
   onExploreSamples?: () => void
   modelSettingsRevision?: number
   defaultModelName?: string
+  systemModelDefaults?: SystemModelDefaultsInfo
   onOpenModelSettings?: () => void
 }
 
@@ -97,20 +122,35 @@ function ProcessFold({ steps }: { steps: ToolStepItem[] }) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
-        {open ? (
-          <ChevronDown size={14} aria-hidden="true" />
-        ) : (
-          <ChevronRight size={14} aria-hidden="true" />
-        )}
+        <motion.span
+          className="cc-expand-chevron"
+          aria-hidden="true"
+          initial={false}
+          animate={{ rotate: open ? 90 : 0 }}
+          transition={DISCLOSURE_TRANSITION}
+        >
+          <ChevronRight size={14} />
+        </motion.span>
         <span>过程 · {steps.length} 步</span>
       </button>
-      {open && (
-        <ul className="cc-process-list">
-          {steps.map((step) => (
-            <li key={step.toolCallId}>{step.label}</li>
-          ))}
-        </ul>
-      )}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="process-list"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={DISCLOSURE_TRANSITION}
+            style={{ overflow: 'hidden' }}
+          >
+            <ul className="cc-process-list">
+              {steps.map((step) => (
+                <li key={step.toolCallId}>{step.label}</li>
+              ))}
+            </ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -145,16 +185,163 @@ function UserAttachmentCard({ attachment }: { attachment: TextAttachmentView }) 
           onPress={() => setExpanded((prev) => !prev)}
         >
           <span>{expanded ? '收起' : '查看内容'}</span>
-          {expanded ? (
-            <ChevronUp size={13} aria-hidden="true" />
-          ) : (
-            <ChevronDown size={13} aria-hidden="true" />
-          )}
+          <motion.span
+            className="cc-expand-chevron"
+            aria-hidden="true"
+            initial={false}
+            animate={{ rotate: expanded ? 180 : 0 }}
+            transition={DISCLOSURE_TRANSITION}
+          >
+            <ChevronDown size={13} />
+          </motion.span>
         </Button>
       </div>
-      {expanded && (
-        <pre className="cc-user-attachment-body">{attachment.content}</pre>
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            key="attachment-body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={DISCLOSURE_TRANSITION}
+            style={{ overflow: 'hidden' }}
+          >
+            <pre className="cc-user-attachment-body">{attachment.content}</pre>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function TurnErrorCard({
+  error,
+  canRetry,
+  hasPendingTurnCards,
+  isRetrying,
+  onRetry,
+  onOpenModelSettings
+}: {
+  error: TurnErrorState
+  canRetry: boolean
+  hasPendingTurnCards: boolean
+  isRetrying: boolean
+  onRetry: () => void
+  onOpenModelSettings: () => void
+}) {
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const metaRows: Array<{ label: string; value: string }> = []
+  if (error.meta?.provider || error.meta?.model) {
+    const modelLabel = [error.meta.provider, error.meta.model].filter(Boolean).join(' / ')
+    if (modelLabel) metaRows.push({ label: '模型', value: modelLabel })
+  }
+  if (error.meta?.httpStatus !== undefined) {
+    metaRows.push({ label: 'HTTP 状态', value: String(error.meta.httpStatus) })
+  }
+  if (error.meta?.requestId) {
+    metaRows.push({ label: 'Request ID', value: error.meta.requestId })
+  }
+  if (error.meta?.inputTokens !== undefined) {
+    metaRows.push({ label: '输入 Token', value: String(error.meta.inputTokens) })
+  }
+  if (error.meta?.attempts !== undefined && error.meta.attempts > 0) {
+    metaRows.push({ label: '尝试次数', value: String(error.meta.attempts) })
+  }
+  const hasDiagnostics = Boolean(error.detail || metaRows.length > 0)
+  // 仅当存在「重试本轮」按钮时展示重试引导；已有待确认卡片时提示先处理卡片；历史已过去的报错轮次不显示过期重试引导
+  const resolvedHint = canRetry
+    ? error.hint
+    : hasPendingTurnCards
+      ? '出错前已生成待确认卡片，请先在下方处理卡片；也可展开诊断详情查看报错原因。'
+      : null
+
+  return (
+    <div className="cc-turn-error" role="alert">
+      <div className="cc-turn-error-head">
+        <AlertCircle size={16} className="cc-turn-error-icon" aria-hidden="true" />
+        <div className="cc-turn-error-title-group">
+          <strong className="cc-turn-error-title">{error.title || '本轮执行异常'}</strong>
+          {error.code && <code className="cc-turn-error-code">{error.code}</code>}
+        </div>
+      </div>
+      <p className="cc-turn-error-message">{error.message}</p>
+      {resolvedHint && <p className="cc-turn-error-hint">{resolvedHint}</p>}
+
+      {(canRetry || hasDiagnostics) && (
+        <div className="cc-turn-error-actions">
+          {canRetry && (
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                isDisabled={isRetrying}
+                onPress={onRetry}
+              >
+                <RotateCcw size={13} aria-hidden="true" />
+                <span>{isRetrying ? '重试中...' : '重试本轮'}</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                isDisabled={isRetrying}
+                onPress={onOpenModelSettings}
+              >
+                <Settings size={13} aria-hidden="true" />
+                <span>模型设置</span>
+              </Button>
+            </>
+          )}
+          {hasDiagnostics && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="cc-turn-error-detail-toggle"
+              aria-expanded={detailsOpen}
+              onPress={() => setDetailsOpen((prev) => !prev)}
+            >
+              <span>{detailsOpen ? '收起诊断详情' : '查看诊断详情'}</span>
+              <motion.span
+                className="cc-expand-chevron"
+                aria-hidden="true"
+                initial={false}
+                animate={{ rotate: detailsOpen ? 180 : 0 }}
+                transition={DISCLOSURE_TRANSITION}
+              >
+                <ChevronDown size={13} />
+              </motion.span>
+            </Button>
+          )}
+        </div>
       )}
+
+      <AnimatePresence initial={false}>
+        {detailsOpen && hasDiagnostics && (
+          <motion.div
+            key="error-diagnostics"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={DISCLOSURE_TRANSITION}
+            style={{ overflow: 'hidden' }}
+          >
+            <div className="cc-turn-error-diagnostics">
+              {metaRows.length > 0 && (
+                <dl className="cc-turn-error-meta">
+                  {metaRows.map((row) => (
+                    <div key={row.label} className="cc-turn-error-meta-row">
+                      <dt>{row.label}</dt>
+                      <dd>{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {error.detail && (
+                <pre className="cc-turn-error-raw">{error.detail}</pre>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -164,13 +351,21 @@ function TurnRow({
   isRunningTurn,
   isSubmittingTurn,
   submitError,
-  onSubmitDecisions
+  canRetry,
+  isRetrying,
+  onSubmitDecisions,
+  onRetryFailedTurn,
+  onOpenModelSettings
 }: {
   turn: ConversationTurnState
   isRunningTurn: boolean
   isSubmittingTurn: boolean
   submitError: string | null
+  canRetry: boolean
+  isRetrying: boolean
   onSubmitDecisions: (turnId: string, decisions: CardDecisionItem[]) => Promise<void>
+  onRetryFailedTurn: () => Promise<void>
+  onOpenModelSettings: () => void
 }) {
   const hasAgentContent =
     turn.steps.length > 0 ||
@@ -239,10 +434,14 @@ function TurnRow({
             )}
 
             {turn.error && (
-              <div className="cc-turn-error" role="alert">
-                <AlertCircle size={16} aria-hidden="true" />
-                <span>{turn.error.message}</span>
-              </div>
+              <TurnErrorCard
+                error={turn.error}
+                canRetry={canRetry}
+                hasPendingTurnCards={!turn.settled && turn.cards.length > 0}
+                isRetrying={isRetrying}
+                onRetry={() => void onRetryFailedTurn()}
+                onOpenModelSettings={onOpenModelSettings}
+              />
             )}
           </div>
         </div>
@@ -260,12 +459,26 @@ export function ConversationWorkspace({
   onExploreSamples,
   modelSettingsRevision = 0,
   defaultModelName = DEFAULT_SYSTEM_MODEL_NAME,
+  systemModelDefaults,
   onOpenModelSettings
 }: ConversationWorkspaceProps) {
+  const resolvedSystemDefaults: SystemModelDefaultsInfo = systemModelDefaults ?? {
+    provider: DEFAULT_SYSTEM_PROVIDER,
+    model: defaultModelName,
+    configured: true
+  }
   const isGuest = isGuestSession(session)
   const isCompact = useMediaQuery(COMPACT_MEDIA_QUERY)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(readSidebarCollapsedPreference)
   const closeHistory = useCallback(() => setIsHistoryOpen(false), [])
+  const toggleDesktopSidebar = useCallback(() => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev
+      writeSidebarCollapsedPreference(next)
+      return next
+    })
+  }, [])
   const isHistoryPanelOpen = isCompact && isHistoryOpen
 
   const [historyList, setHistoryList] = useState<ConversationSummaryView[]>([])
@@ -278,6 +491,7 @@ export function ConversationWorkspace({
   const [experienceTree, setExperienceTree] = useState<ExperienceContextGroupNode[]>([])
   const [experienceLoading, setExperienceLoading] = useState(false)
   const [isSending, setIsSending] = useState(false)
+  const [isRetrying, setIsRetrying] = useState(false)
   const [isStreaming, setIsStreaming] = useState(false)
   const [submittingTurnId, setSubmittingTurnId] = useState<string | null>(null)
   const [turnSubmitErrors, setTurnSubmitErrors] = useState<Record<string, string>>({})
@@ -295,8 +509,12 @@ export function ConversationWorkspace({
     setLocalModelRevision((prev) => prev + 1)
   }, [])
 
-  const handleSelectCustomModel = useCallback((modelName: string) => {
-    selectPersonalModelName(modelName)
+  const handleSelectCustomModel = useCallback((modelName: string, profileId?: string) => {
+    if (profileId) {
+      selectPersonalProfileModel(profileId, modelName)
+    } else {
+      selectPersonalModelName(modelName)
+    }
     setLocalModelRevision((prev) => prev + 1)
   }, [])
 
@@ -626,16 +844,11 @@ export function ConversationWorkspace({
     setAttachmentError(null)
   }, [])
 
-  const contextTags = useMemo(
-    () => deriveConversationContextTags(conversation.turns, selectedContextRefs, experienceTree),
-    [conversation.turns, experienceTree, selectedContextRefs]
-  )
-
   const hasPendingCards = conversation.turns.some(
     (turn) => !turn.settled && turn.cards.length > 0
   )
   const isBusyRunning =
-    conversation.status === 'running' || isSending || isStreaming
+    conversation.status === 'running' || isSending || isRetrying || isStreaming
   const inputLocked = hasPendingCards || isBusyRunning
 
   const handleSend = async () => {
@@ -751,6 +964,26 @@ export function ConversationWorkspace({
     }
   }
 
+  const handleRetryFailedTurn = async () => {
+    if (conversation.conversationId === null || isBusyRunning || hasPendingCards) return
+    const conversationId = conversation.conversationId
+    const modelConfig = readRuntimeModelConfigPayload()
+    setGlobalError(null)
+    setIsRetrying(true)
+    try {
+      const retried = await api.retryConversationTurn(session.token, conversationId, {
+        ...(modelConfig ? { model_config: modelConfig } : {})
+      })
+      setConversation((prev) => applyRetryStarted(prev, retried.turn_id))
+      refreshHistoryList()
+      void startStream(conversationId, lastSeqRef.current)
+    } catch (err) {
+      setGlobalError(formatConversationError(err, '重试失败，请稍后再试'))
+    } finally {
+      setIsRetrying(false)
+    }
+  }
+
   const handleStarterClick = (prompt: string) => {
     if (inputLocked) return
     setInputValue(prompt)
@@ -825,7 +1058,8 @@ export function ConversationWorkspace({
       experienceTree={experienceTree}
       experienceLoading={experienceLoading}
       onEnsureExperienceTree={ensureExperienceTree}
-      defaultModelName={defaultModelName}
+      defaultModelName={resolvedSystemDefaults.model}
+      systemModelDefaults={resolvedSystemDefaults}
       personalModelState={personalModelState}
       onSelectDefaultModel={handleSelectDefaultModel}
       onSelectCustomModel={handleSelectCustomModel}
@@ -844,17 +1078,25 @@ export function ConversationWorkspace({
         .filter(Boolean)
         .join(' ')}
     >
-      {isHistoryPanelOpen && (
-        <div
-          className="conversation-history-scrim"
-          aria-hidden="true"
-          onClick={closeHistory}
-        />
-      )}
+      <AnimatePresence>
+        {isHistoryPanelOpen && (
+          <motion.div
+            key="history-scrim"
+            className="conversation-history-scrim"
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={POPOVER_TRANSITION}
+            onClick={closeHistory}
+          />
+        )}
+      </AnimatePresence>
 
       <ConversationHistorySidebar
         isCompact={isCompact}
         isOpen={isHistoryPanelOpen}
+        isCollapsed={isSidebarCollapsed}
         historyList={historyList}
         activeConversationId={conversation.conversationId}
         searchQuery={historyQuery}
@@ -865,6 +1107,30 @@ export function ConversationWorkspace({
         onRenameConversation={handleRenameConversation}
         onDeleteConversation={handleDeleteConversation}
       />
+
+      {!isCompact && (
+        <button
+          type="button"
+          className={[
+            'conversation-sidebar-rail',
+            isSidebarCollapsed ? 'conversation-sidebar-rail--collapsed' : ''
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          aria-label={isSidebarCollapsed ? '展开对话历史' : '收起对话历史'}
+          aria-controls="conversation-history-panel"
+          aria-expanded={!isSidebarCollapsed}
+          onClick={toggleDesktopSidebar}
+        >
+          <span className="conversation-sidebar-rail-pill" aria-hidden="true">
+            <span className="conversation-sidebar-rail-bar conversation-sidebar-rail-bar--top" />
+            <span className="conversation-sidebar-rail-bar conversation-sidebar-rail-bar--bottom" />
+          </span>
+          <span className="conversation-sidebar-rail-tooltip" aria-hidden="true">
+            {isSidebarCollapsed ? '展开对话历史' : '收起对话历史'}
+          </span>
+        </button>
+      )}
 
       <section className="conversation-main" aria-label="主对话区">
         {isCompact && (
@@ -900,7 +1166,13 @@ export function ConversationWorkspace({
         )}
 
         {isBlankConversation ? (
-          <div className="conversation-stage conversation-stage--blank">
+          <motion.div
+            key="conversation-blank"
+            className="conversation-stage conversation-stage--blank"
+            initial={CONTENT_SETTLE_FROM}
+            animate={CONTENT_SETTLE_TO}
+            transition={CONTENT_SETTLE_TRANSITION}
+          >
             <div className="conversation-blank-hero">
               <span className="conversation-placeholder-icon" aria-hidden="true">
                 <Sparkles size={22} />
@@ -926,41 +1198,43 @@ export function ConversationWorkspace({
                 ))}
               </div>
             </div>
-          </div>
+          </motion.div>
         ) : (
           <>
-            {contextTags.length > 0 && (
-              <div
-                className="conversation-context-bar"
-                role="region"
-                aria-label="当前对话经历上下文"
-              >
-                <span className="conversation-context-bar-label">当前经历上下文</span>
-                <div className="conversation-context-bar-list">
-                  {contextTags.map((tag) => (
-                    <span key={tag.key} className="conversation-context-chip">
-                      {renderContextLevelIcon(tag.level)}
-                      <span className="conversation-context-chip-text">{tag.label}</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
             <div className="conversation-scroll" ref={scrollRef}>
-              <div className="cc-thread">
-                {conversation.turns.map((turn) => (
-                  <TurnRow
-                    key={turn.turnId}
-                    turn={turn}
-                    isRunningTurn={
-                      isBusyRunning && conversation.activeTurnId === turn.turnId
-                    }
-                    isSubmittingTurn={submittingTurnId === turn.turnId}
-                    submitError={turnSubmitErrors[turn.turnId] ?? null}
-                    onSubmitDecisions={handleSubmitDecisions}
-                  />
-                ))}
-              </div>
+              <motion.div
+                key={`conversation-thread-${conversation.conversationId ?? 'draft'}`}
+                className="cc-thread"
+                initial={CONTENT_SETTLE_FROM}
+                animate={CONTENT_SETTLE_TO}
+                transition={CONTENT_SETTLE_TRANSITION}
+              >
+                {conversation.turns.map((turn, idx) => {
+                  const isLastTurn = idx === conversation.turns.length - 1
+                  const canRetryTurn =
+                    isLastTurn &&
+                    Boolean(turn.error) &&
+                    conversation.status === 'error' &&
+                    !isBusyRunning &&
+                    !hasPendingCards
+                  return (
+                    <TurnRow
+                      key={turn.turnId}
+                      turn={turn}
+                      isRunningTurn={
+                        isBusyRunning && conversation.activeTurnId === turn.turnId
+                      }
+                      isSubmittingTurn={submittingTurnId === turn.turnId}
+                      submitError={turnSubmitErrors[turn.turnId] ?? null}
+                      canRetry={canRetryTurn}
+                      isRetrying={isRetrying}
+                      onSubmitDecisions={handleSubmitDecisions}
+                      onRetryFailedTurn={handleRetryFailedTurn}
+                      onOpenModelSettings={handleOpenModelSettings}
+                    />
+                  )
+                })}
+              </motion.div>
             </div>
             {renderComposer(false)}
           </>
@@ -970,7 +1244,8 @@ export function ConversationWorkspace({
         <ModelSettingsModal
           isOpen={fallbackSettingsOpen}
           token={session.token}
-          defaultModelName={defaultModelName}
+          defaultModelName={resolvedSystemDefaults.model}
+          systemModelDefaults={resolvedSystemDefaults}
           onClose={() => setFallbackSettingsOpen(false)}
           onSaved={() => setLocalModelRevision((prev) => prev + 1)}
         />

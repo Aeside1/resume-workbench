@@ -68,6 +68,9 @@ def test_zero_to_three_layer_flow_and_full_reject_stop():
             latest_user = all_users[-1]
 
             if not returns:
+                if "resume_highlight" in latest_user and "已确认写入成功" in latest_user:
+                    yield "三层经历资产已全部确认入库，后续如需继续整理其他经历请随时告诉我。"
+                    return
                 yield {0: DeltaToolCall(name="list_experiences", json_args="{}", tool_call_id=f"c_list_{len(all_users)}")}
                 return
 
@@ -226,15 +229,20 @@ def test_zero_to_three_layer_flow_and_full_reject_stop():
             assert len(cards_3) == 2
             assert all(c["target_level"] == "resume_highlight" for c in cards_3)
 
-            # 确认第 3 层全部亮点 -> 闭环结束 (auto_continued=False)
+            # 确认第 3 层全部亮点 -> 默认自动续跑收尾，收尾后回归 idle
             d3 = client.post(
                 f"/api/conversations/{conv_id}/turns/{turn_3}/decisions",
                 headers=headers,
                 json={"decisions": [{"card_id": c["card_id"], "decision": "confirm"} for c in cards_3]},
             )
             assert d3.status_code == 200
-            assert d3.json()["auto_continued"] is False
-            assert d3.json()["status"] == "idle"
+            assert d3.json()["auto_continued"] is True
+            assert d3.json()["status"] == "running"
+            last_seq_3 = ev3[-1][0]
+            with client.stream("GET", f"/api/conversations/{conv_id}/events?after_seq={last_seq_3}", headers=headers) as s3_done:
+                ev3_done = _parse_sse(s3_done.read().decode("utf-8"))
+            assert any(n == "turn_end" for _, n, _ in ev3_done)
+            assert client.get(f"/api/conversations/{conv_id}", headers=headers).json()["status"] == "idle"
 
             # 校验数据库 3 层资产全部落库
             groups = client.get("/api/experience-groups", headers=headers).json()
@@ -251,8 +259,8 @@ def test_zero_to_three_layer_flow_and_full_reject_stop():
                 json={"content": "第二轮拒绝停止测试，再给条备选亮点"},
             )
             turn_4 = r4.json()["turn_id"]
-            last_seq_3 = ev3[-1][0]
-            with client.stream("GET", f"/api/conversations/{conv_id}/events?after_seq={last_seq_3}", headers=headers) as s4:
+            last_seq_3_done = ev3_done[-1][0]
+            with client.stream("GET", f"/api/conversations/{conv_id}/events?after_seq={last_seq_3_done}", headers=headers) as s4:
                 ev4 = _parse_sse(s4.read().decode("utf-8"))
             cards_4 = [p for _, n, p in ev4 if n == "proposal"]
             d4 = client.post(
@@ -313,6 +321,9 @@ def test_partial_confirm_partial_reject_isolates_children_and_feedback_rewrites(
                 groups = json.loads(returns[-1].content) if isinstance(returns[-1].content, str) else returns[-1].content
                 # 仅存在被确认的「保留的实习经历」，为其生成工作内容卡片
                 assert [g["name"] for g in groups] == ["保留的实习经历"]
+                if "缓存热点击穿治理（重写版）" in latest_user and "已确认写入成功" in latest_user:
+                    yield "重写版工作内容已入库，本轮整理完成。"
+                    return
                 if "用户要求按意见重写" in latest_user:
                     yield {
                         0: DeltaToolCall(
@@ -418,14 +429,19 @@ def test_partial_confirm_partial_reject_isolates_children_and_feedback_rewrites(
             assert len(cards_3) == 1
             assert cards_3[0]["proposed_payload"]["title"] == "缓存热点击穿治理（重写版）"
 
-            # 确认重写版入库
+            # 确认重写版入库 -> 默认自动续跑收尾
             d3 = client.post(
                 f"/api/conversations/{conv_id}/turns/{turn_3}/decisions",
                 headers=headers,
                 json={"decisions": [{"card_id": cards_3[0]["card_id"], "decision": "confirm"}]},
             )
             assert d3.status_code == 200
-            assert d3.json()["auto_continued"] is False
+            assert d3.json()["auto_continued"] is True
+            last_seq_3 = ev3[-1][0]
+            with client.stream("GET", f"/api/conversations/{conv_id}/events?after_seq={last_seq_3}", headers=headers) as s4:
+                ev4 = _parse_sse(s4.read().decode("utf-8"))
+            assert any(n == "turn_end" for _, n, _ in ev4)
+            assert client.get(f"/api/conversations/{conv_id}", headers=headers).json()["status"] == "idle"
     finally:
         reset_engine_config()
 
