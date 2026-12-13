@@ -50,7 +50,7 @@ class ExperienceGroupService:
 
     def delete_group(self, group_id: int) -> None:
         group = self.group(group_id)
-        # 被简历方案引用的经历分组（含其下具体工作内容）不允许彻底删除（ADR 005 §2.4）
+        # 被简历方案引用的经历分组（含其下具体工作内容）不允许彻底删除（ADR 003 §2.4）
         self.references.ensure_group_deletable(group.id)
         self.repository.delete(group)
 

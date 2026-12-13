@@ -11,7 +11,7 @@ def now_utc() -> datetime:
 
 
 class User(Base):
-    """个人用户账号：遵循 ADR 002，账号本身即为唯一工作空间，经历资产与简历方案均直连 user_id。"""
+    """个人用户账号：遵循 ADR 001，账号本身即为唯一工作空间，经历资产与简历方案均直连 user_id。"""
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
@@ -115,7 +115,7 @@ class ResumePlan(Base):
 class PlanExperienceGroup(Base):
     """经历块（简历大纲里的一段经历）：引用一段经历分组，块内承载若干简历条目。
 
-    所属板块由 `experience_group.type` 自动决定，不在本表落列（ADR 005 §2.1）。
+    所属板块由 `experience_group.type` 自动决定，不在本表落列（ADR 003 §2.1）。
     """
 
     __tablename__ = "plan_experience_groups"

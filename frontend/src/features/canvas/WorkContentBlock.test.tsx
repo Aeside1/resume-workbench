@@ -598,7 +598,7 @@ describe('WorkContentBlock 单项工作卡片（自由 Markdown 草稿本、专�
 
 
 
-describe('WorkContentBlock 窄屏排序按钮（issue 19 / ADR 010）', () => {
+describe('WorkContentBlock 窄屏排序按钮（issue 19 / ADR 006）', () => {
   afterEach(cleanup)
 
   const item: WorkContent = {

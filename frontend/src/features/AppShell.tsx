@@ -16,7 +16,7 @@ export type { AppNavItem } from './GlobalTopbar'
 export type AppShellMode = 'conversation' | 'hub' | 'workspace'
 
 /**
- * 窄屏导航分界（ADR 010）：
+ * 窄屏导航分界（全站只有 640 / 1024 / 1280 三条线，见 ADR 006）：
  * 窗口 `≤ 640px` 时顶栏自动收敛一级导航至顶栏菜单抽屉；
  * `> 640px` 时直接在顶栏展示全部全高带图标页签。
  */

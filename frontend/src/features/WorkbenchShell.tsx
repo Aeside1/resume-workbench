@@ -132,7 +132,7 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
     commitExitFocus()
   }, [commitExitFocus])
 
-  // 简历方案编辑器同样进入专注场景（ADR 005 §2.5）：内容区页头换面包屑，
+  // 简历方案编辑器同样进入专注场景（ADR 003 §2.5）：内容区页头换面包屑，
   // 让中间那一栏（简历编排主工作面）拿到全部宽度。方案的结构性变更即时落库，
   // 因此不需要「未保存就离开」的确认。
   const handleSelectPlan = (plan: ResumePlan) => {
@@ -181,7 +181,7 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
 
   // 面包屑中间级 / 顶栏返回按钮 = 从 Zen 回到画布。
   // 关闭命令下发给 Zen 自身（与 Esc 同一条 handleExit 路径，先 flush 再关），
-  // 而不是由外壳直接卸载，否则会绕过 flush 保存（ADR 004 §2.4）。
+  // 而不是由外壳直接卸载，否则会绕过 flush 保存（ADR 005 §2.4）。
   const handleBackToCanvas = useCallback(() => setZenExitSignal((n) => n + 1), [])
 
   const handleOpenSettings = useCallback(() => {

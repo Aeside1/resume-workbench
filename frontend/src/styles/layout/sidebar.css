@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Topbar Compact Drawer (窗口 ≤ 640px 时顶栏一级导航收敛至此滑出抽屉)
+   Topbar Compact Drawer (窗口 ≤ 640px 时顶栏一级导航收敛至此滑出抽屉，ADR 006 / ADR 007)
 
    原左侧全局导航侧栏与折叠机制（04h）已随 2.0 顶栏导航改版退役；
    对话页左侧对话历史栏样式位于 `styles/features/conversation/conversation-workspace.css`。

@@ -204,7 +204,7 @@ describe('AppShell 形态切换（conversation / hub / workspace / focus）', ()
   })
 })
 
-describe('AppShell 窄屏响应式（ADR 010：640px 分界）', () => {
+describe('AppShell 窄屏响应式（ADR 006：640px 分界）', () => {
   it('窗口 641px：顶栏直接展示四个导航页签，不出现菜单抽屉按钮', () => {
     stubViewportWidth(641)
     render(

@@ -79,7 +79,7 @@ class ResumePlanRepository:
 
 
 class PlanReferenceRepository:
-    """反查「哪些简历方案引用了这个资产」，供删除守卫使用（ADR 005 §2.4）。"""
+    """反查「哪些简历方案引用了这个资产」，供删除守卫使用（ADR 003 §2.4）。"""
 
     def __init__(self, db: Session):
         self.db = db
@@ -118,7 +118,7 @@ def guard_message(plan_names: list[str]) -> str:
 
 
 class PlanReferenceGuard:
-    """删除守卫：被方案引用的资产不允许彻底删除（归档不受影响，ADR 005 §2.4）。"""
+    """删除守卫：被方案引用的资产不允许彻底删除（归档不受影响，ADR 003 §2.4）。"""
 
     def __init__(self, db: Session):
         self.repository = PlanReferenceRepository(db)

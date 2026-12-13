@@ -36,7 +36,7 @@ export type ZenFocusEditorProps = {
 }
 
 /**
- * Zen 专注写作区（ADR 004：非模态区域展开）。
+ * Zen 专注写作区（ADR 005：非模态区域展开）。
  *
  * 这里只负责「写作区本身」：区域骨架、大标题、正文编辑器、伴随栏。
  * 退出入口、保存态 Chip、伴随栏开关全在 AppShell 顶栏（由 onClose /
@@ -139,7 +139,7 @@ export function ZenFocusEditor({
     requestSave(draft)
   }, [draft, isOpen, workContent, requestSave])
 
-  // 退出路径统一走这里：先把最新草稿交给队列（不等结果），再关闭（ADR 004 §2.4）
+  // 退出路径统一走这里：先把最新草稿交给队列（不等结果），再关闭（ADR 005 §2.4）
   const handleExit = useCallback(() => {
     flushSave(draftRef.current)
     onClose()

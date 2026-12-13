@@ -22,7 +22,7 @@ function goToModule(label: '对话' | '工作台概览' | '经历内容' | '简�
 }
 
 /**
- * 认证页已不是默认入口（ADR 008 / ADR 011）：未登录先落到对话页登录引导，
+ * 认证页已不是默认入口（ADR 002 / ADR 007）：未登录先落到对话页登录引导，
  * 可直接点击「登录 / 注册」进入认证页。
  */
 function renderAppAtAuth() {
@@ -95,6 +95,7 @@ describe('认证后的工作台（2.0 顶栏导航与默认对话页）', () => 
     const menu = openUserMenu()
     fireEvent.click(within(menu).getByRole('menuitem', { name: '退出登录' }))
 
+    // 退出登录回到游客对话页，而不是回到登录页（ADR 002 / ADR 007）
     await waitFor(() => expect(screen.getByRole('region', { name: '登录后使用 Agent 对话' })).toBeInTheDocument())
     expect(screen.queryByRole('heading', { name: '登录工作台' })).not.toBeInTheDocument()
   })
@@ -279,6 +280,7 @@ describe('认证后的工作台（2.0 顶栏导航与默认对话页）', () => 
     expect(within(breadcrumb).getByText('第一项')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '返回画布' })).toBeInTheDocument()
 
+    // 就地编辑大标题 → 页头末级实时更新（ADR 005 §2.3）
     fireEvent.change(within(zenRegion).getByLabelText('工作项大标题'), { target: { value: '第一项（改）' } })
     await waitFor(() => expect(within(breadcrumb).getByText('第一项（改）')).toBeInTheDocument())
 
@@ -334,7 +336,7 @@ describe('认证后的工作台（2.0 顶栏导航与默认对话页）', () => 
   })
 })
 
-describe('身份切换（ADR 008 §2.4）', () => {
+describe('身份切换（ADR 002 §2.4）', () => {
   it('退出登录清空工作台状态：账号里的经历不会带进游客态', async () => {
     const group = { id: 10, user_id: 1, name: '账号专属经历', type: 'project' as const, organization: null, start_date: null, end_date: null, description: null, archived: false, created_at: '', updated_at: '' }
     mocked.login.mockResolvedValue({ token: 'token', user: { id: 1, email: 'privacy@example.com' } })

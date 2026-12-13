@@ -258,7 +258,7 @@
   transition: opacity 0.15s ease;
 }
 
-/* 窄屏没有悬停：改名铅筆等“悬停才出现”的功能一律常显（ADR 010） */
+/* 窄屏没有悬停：改名铅筆等“悬停才出现”的功能一律常显（ADR 006） */
 @media (max-width: 1024px) {
   .edit-pencil-icon {
     opacity: 1;

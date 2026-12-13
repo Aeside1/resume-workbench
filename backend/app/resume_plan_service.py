@@ -88,7 +88,7 @@ class ResumePlanService:
         return self.plan(fork.id)
 
     def document(self, plan_id: int) -> dict:
-        """读时装配（ADR 005 §2.3）：与中栏预览、切片 05 的导出快照共用同一份结果。"""
+        """读时装配（ADR 003 §2.3）：与中栏预览、切片 05 的导出快照共用同一份结果。"""
         return assemble_plan(self.plan(plan_id))
 
     # ---------- 经历块 ----------
@@ -245,7 +245,7 @@ class ResumePlanService:
         self.record_revision(plan, "调整条目顺序")
         return [by_id[item_id] for item_id in item_ids]
 
-    # ---------- 方案留档（ADR 005 §2.3） ----------
+    # ---------- 方案留档（ADR 003 §2.3） ----------
 
     def record_revision(self, plan: ResumePlan, summary: str) -> PlanArchive:
         """结构性变更追加一条 revision 留档。

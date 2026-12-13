@@ -5,7 +5,7 @@ import { api, AuthResponse } from '../api'
 
 type Props = {
   onAuthenticated: (response: AuthResponse) => void
-  /** 游客态进入认证页时给出的返回路径（ADR 008 §2.1） */
+  /** 游客态进入认证页时给出的返回路径（ADR 002 §2.1） */
   onContinueAsGuest?: () => void
 }
 

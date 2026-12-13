@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 
 /**
  * 保存态四态。同一个语义服务两处反馈：
- * - 场景级：顶栏那条 Chip（`AppShell` 的 `focus-status-center`，ADR 004 §2.2）；
+ * - 场景级：顶栏那条 Chip（`AppShell` 的 `focus-status-center`，ADR 005 §2.3）；
  * - 卡片级：画布就地编辑表单头部的内联徽章（`WorkContentBlock`，issue 13）。
  * 两者作用域不同（这张卡片存了没 / 这个场景存了没），因此共用同一套口径与停留时长。
  *

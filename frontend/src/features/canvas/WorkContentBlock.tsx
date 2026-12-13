@@ -362,7 +362,7 @@ export function WorkContentBlock({
                       <GripVertical size={14} aria-hidden="true" />
                     </span>
                   )}
-                  {/* 窄屏排序（ADR 010）：手指拖拽在手机上不可靠，给两个按钮代替；
+                  {/* 窄屏排序（ADR 006）：手指拖拽在手机上不可靠，给两个按钮代替；
                       桌面由 CSS 隐藏，拖拽与方向键不变 */}
                   {!readOnly && onKeyboardReorder && (
                     <span className="work-content-move-actions">

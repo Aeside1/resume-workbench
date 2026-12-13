@@ -21,7 +21,7 @@ Web 前端（React + TypeScript + Vite）
   ├── 用户身份模块
   ├── 经历内容模块
   ├── 简历方案模块
-  ├── AI 写作模块（Agent 提案，见 ADR 009）
+  ├── AI 写作模块（Agent 提案，见 ADR 008）
   └── 导出模块
         ↓
       PostgreSQL
@@ -72,7 +72,7 @@ User
 - `ResumeDescriptionService`：简历描述创建、复制、更新、归档、恢复和回滚。
 - `ResumePlanService`：简历方案、描述引用、描述切换和排序。
 - `ExportService`：解析引用、生成完整内容、写入不可变快照。
-- `AuthoringAgent`：在对话中理解用户意图，调用读取工具与提案工具，产出待用户确认的操作；不直接写入资产（见 [ADR 009](adr/009-adopt-pydantic-ai-agent-engine.md)、[ADR 011](adr/011-conversation-centric-workbench.md)）。
+- `AuthoringAgent`：在对话中理解用户意图，调用读取工具与提案工具，产出待用户确认的操作；不直接写入资产（见 [ADR 008](adr/008-pydantic-ai-in-process-agent-engine.md)、[ADR 007](adr/007-conversation-console-and-confirmation-cards.md)）。
 
 ### 4.3 仓储与适配器
 
@@ -103,7 +103,7 @@ lib/
 - `resume-descriptions` 负责简历描述选择、编辑、归档、恢复和回滚。
 - `resume-plans` 负责引用、排序、预览、导出入口和方案内导出历史。
 - 原型阶段允许使用 mock repository；接入 API 时替换数据适配层，不重写页面结构。
-- 数据访问层按 token 分派：已登录走 HTTP 后端，游客态走只读示例后端（`frontend/src/guest/`），页面组件拿到的是同一套接口与同一个 `Session` 形状（[ADR 008](adr/008-guest-workbench-read-only-samples.md)）。
+- 数据访问层按 token 分派：已登录走 HTTP 后端，游客态走只读示例后端（`frontend/src/guest/`），页面组件拿到的是同一套接口与同一个 `Session` 形状（[ADR 002](adr/002-guest-read-only-workbench.md)）。
 
 ## 6. 关键业务边界
 
@@ -111,7 +111,7 @@ lib/
 
 所有业务查询都直接以当前认证的登录用户（User）为上下文。系统按个人用户账号进行独立数据隔离，服务端同步校验资源归属。
 
-未登录访客不会碰到这条路径：游客工作台只读前端内置示例，不写浏览器存储，也不向业务接口发请求；服务端对无令牌的请求仍统一返回 401（[ADR 008](adr/008-guest-workbench-read-only-samples.md)）。
+未登录访客不会碰到这条路径：游客工作台只读前端内置示例，不写浏览器存储，也不向业务接口发请求；服务端对无令牌的请求仍统一返回 401（[ADR 002](adr/002-guest-read-only-workbench.md)）。
 
 ### 6.2 简历描述与引用
 
@@ -167,6 +167,6 @@ GET        /api/resume-plans/:id/exports
 | 部署形态 | 单台云服务器 + Docker Compose | 适配 100～1000 用户的小规模在线服务 |
 | 导出 | 独立适配器 | 避免导出工具侵入简历领域 |
 | 多用户隔离 | 第一阶段必须具备 | 所有用户数据按用户账号进行隔离 |
-| Agent 引擎 | Pydantic AI（进程内隐式循环） | 见 [ADR 009](adr/009-adopt-pydantic-ai-agent-engine.md)；不引入第二个运行时或托管平台 |
+| Agent 引擎 | Pydantic AI（进程内隐式循环） | 见 [ADR 008](adr/008-pydantic-ai-in-process-agent-engine.md)；不引入第二个运行时或托管平台 |
 
 这些是架构建议，不会反向改变 PRD 的产品范围；最终技术选型需在项目初始化前单独确认。

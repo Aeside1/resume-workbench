@@ -22,7 +22,7 @@ const contentPayload = {
 
 beforeEach(() => localStorage.clear())
 
-describe('游客数据源：只读示例内容（ADR 008）', () => {
+describe('游客数据源：只读示例内容（ADR 002）', () => {
   it('me 返回游客身份', async () => {
     await expect(api.me(GUEST_TOKEN)).resolves.toEqual({ id: 0, email: '游客模式' })
   })

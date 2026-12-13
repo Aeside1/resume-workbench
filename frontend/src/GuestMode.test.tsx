@@ -34,7 +34,7 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe('游客工作台（2.0 默认落对话页，其余模块只读示例，ADR 008 & ADR 011）', () => {
+describe('游客工作台（2.0 默认落对话页，其余模块只读示例，ADR 002 & ADR 007）', () => {
   it('首次访问默认落到对话页，展示登录引导且零业务请求', async () => {
     render(<App />)
 

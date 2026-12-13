@@ -6,7 +6,7 @@ import { SaveStatusChip } from './SaveStatusChip'
 import { useFocusMotion } from './useFocusMotion'
 
 /**
- * 页头面包屑的一级（ADR 004 §2.2）。
+ * 页头面包屑的一级（ADR 005 §2.3）。
  * 末级是当前位置（不可点），其余级由 `onPress` 决定去向。
  */
 export type FocusBreadcrumbLevel = { label: string; onPress?: () => void }
@@ -16,7 +16,7 @@ type Props = {
   trail: FocusBreadcrumbLevel[]
   /** 返回按钮的可访问名（专注态是「返回画布」） */
   backLabel: string
-  /** 返回按钮的去向：与面包屑上一级相同，都走 Zen 自身的 flush 关闭路径（ADR 004 §2.4） */
+  /** 返回按钮的去向：与面包屑上一级相同，都走 Zen 自身的 flush 关闭路径（ADR 005 §2.4） */
   onBack?: () => void
   saveStatus?: SaveStatus
   /** 右侧动作插槽：专注态放 Esc 提示与伴随栏开关 */
@@ -30,7 +30,7 @@ type Props = {
  *
  * 专注不再整屏接管，因此这条页头从 AppShell 顶栏搬进内容区（与分组画布 /
  * 简历方案编辑器一样由内容区自带页头），但排版契约不变：
- * 面包屑组可收缩、末级单行省略、中间的保存态 Chip 永不被顶掉（ADR 004 §2.3），
+ * 面包屑组可收缩、末级单行省略、中间的保存态 Chip 永不被顶掉（ADR 005 §2.3），
  * 且各级按**位置**（而非文案）绑定去向（工作项标题可能重名）。
  *
  * 页头与写作区用同一份动效参数（`useFocusMotion`）一起入场 / 一起退场（04l / 04m）。
