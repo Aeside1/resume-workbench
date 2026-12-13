@@ -78,7 +78,12 @@ page.on('request', async request => {
   if (request.method() === 'OPTIONS') return request.respond({ status: 204, headers })
   let body
   if (url.pathname === '/api/auth/me') body = { id: 1, email: 'reorder@example.test' }
+  else if (url.pathname === '/api/conversations') body = []
+  else if (url.pathname === '/api/conversations/model-defaults') {
+    body = { provider: 'deepseek', model: 'deepseek-v4.1-flash', configured: true }
+  }
   else if (url.pathname === '/api/experience-groups') body = [group]
+  else if (/^\/api\/work-contents\/\d+\/resume-descriptions$/.test(url.pathname)) body = []
   else if (url.pathname === '/api/experience-groups/10/work-contents' && request.method() === 'GET') body = contents
   else if (url.pathname === '/api/experience-groups/10/work-contents/reorder' && request.method() === 'POST') {
     const ids = JSON.parse(request.postData()).work_content_ids
@@ -117,6 +122,13 @@ async function check(name, run) {
 
 try {
   await page.goto(baseUrl)
+  await page.waitForSelector('nav[aria-label="主导航"] button')
+  await page.evaluate(() => {
+    const btn = [...document.querySelectorAll('nav[aria-label="主导航"] button')].find((el) =>
+      el.textContent?.includes('经历内容')
+    )
+    btn?.click()
+  })
   await page.waitForSelector('.group-card-clickable-area')
   await page.click('.group-card-clickable-area')
   await page.waitForSelector('.work-content-card')

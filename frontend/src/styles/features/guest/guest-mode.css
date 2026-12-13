@@ -76,7 +76,7 @@
   line-height: 1.6;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 640px) {
   .guest-banner-actions {
     width: 100%;
     justify-content: flex-start;

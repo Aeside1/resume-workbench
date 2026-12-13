@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Card, Input } from '@heroui/react'
-import { Check, Copy, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Alert, Button, Card, Input, Spinner } from '@heroui/react'
+import { Check, Copy, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { api, isReferenceBlocked, type ResumeHighlight, type WorkContent } from '../../api'
 import type { Session } from '../../session'
 import { toast } from '../../components/ui/Toast'
 import { MilkdownView, MilkdownEditor, clearMilkdownEditorCache } from '../../components/ui/MilkdownView'
+import { LIST_ITEM_EXIT_TRANSITION, LIST_ITEM_TRANSITION } from '../motion'
 import { ReferenceBlockedModal } from '../ReferenceBlockedModal'
 
 export type ResumeHighlightsFeedProps = {
@@ -33,6 +35,7 @@ export function ResumeHighlightsFeed({
   const [highlights, setHighlights] = useState<ResumeHighlight[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null)
   const [error, setError] = useState('')
   /** 删除被阻断（被简历方案引用）时的模态提示（04j） */
   const [blockedDelete, setBlockedDelete] = useState<{ title: string; message: string } | null>(null)
@@ -80,6 +83,7 @@ export function ResumeHighlightsFeed({
     setIsLoading(true)
     setError('')
     setEditingId(null)
+    setConfirmingDeleteId(null)
     api
       .resumeHighlights(token, workContentId)
       .then((items) => {
@@ -124,6 +128,7 @@ export function ResumeHighlightsFeed({
     try {
       const created = await api.createResumeHighlight(token, workContent.id)
       setHighlights((items) => [...items, created])
+      setConfirmingDeleteId(null)
       setEditingId(created.id)
       toast.success('已新建简历亮点')
     } catch (e) {
@@ -136,6 +141,7 @@ export function ResumeHighlightsFeed({
     try {
       const clone = await api.copyResumeHighlight(token, highlight.id)
       setHighlights((items) => [...items, clone])
+      setConfirmingDeleteId(null)
       toast.success(`已复制出“${clone.label}”`)
     } catch (e) {
       setError((e as Error).message)
@@ -144,6 +150,7 @@ export function ResumeHighlightsFeed({
 
   const handleDeleteHighlight = async (highlight: ResumeHighlight) => {
     const { label, content } = highlight
+    setConfirmingDeleteId(null)
     clearMilkdownEditorCache(`highlight-${highlight.id}`)
     pendingRef.current.delete(highlight.id)
     if (editingId === highlight.id) setEditingId(null)
@@ -181,17 +188,23 @@ export function ResumeHighlightsFeed({
     <div className={`resume-versions-feed ${className}`}>
       <div className="resume-versions-scroll-body">
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <Alert status="danger" role="alert">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Description>{error}</Alert.Description>
+            </Alert.Content>
+          </Alert>
         )}
 
         {isLoading ? (
-          <p className="resume-drawer-loading">正在载入简历亮点…</p>
+          <div className="resume-drawer-loading" role="status">
+            <Spinner size="sm" aria-hidden="true" />
+            <span>正在载入简历亮点…</span>
+          </div>
         ) : highlights.length === 0 ? (
           <div className="resume-drawer-empty">
             <div className="empty-icon-box" aria-hidden="true">
-              <FileText size={28} strokeWidth={1.5} />
+              <Sparkles size={26} strokeWidth={1.6} />
             </div>
             <p className="empty-heading">暂无简历亮点</p>
             <p className="empty-subtext">
@@ -202,143 +215,189 @@ export function ResumeHighlightsFeed({
           </div>
         ) : (
           <div className="resume-versions-list" role="feed" aria-label="简历亮点列表">
-            {highlights.map((highlight) => {
-              const isEditing = editingId === highlight.id
-              return (
-                <Card
-                  key={highlight.id}
-                  role="article"
-                  className={`resume-version-card ${isEditing ? 'resume-version-card--editing' : 'resume-version-card--readonly'}`}
-                  aria-label={`简历亮点: ${highlight.label}`}
-                >
-                  <Card.Header className="resume-version-card-header">
-                    {isEditing ? (
-                      <Input
-                        id={`highlight-label-${highlight.id}`}
-                        type="text"
-                        className="version-label-input"
-                        value={highlight.label}
-                        autoFocus
-                        aria-label={`${highlight.label || '简历亮点'} 名称`}
-                        placeholder="亮点名称，例如：技术深度版"
-                        onChange={(e) => handleUpdateLabel(highlight.id, e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault()
-                            handleFinishEditing()
-                          }
-                        }}
-                      />
-                    ) : readOnly ? (
-                      <Card.Title className="version-label-text">{highlight.label || '未命名亮点'}</Card.Title>
-                    ) : (
-                      <div
-                        className="version-label-display"
-                        onClick={() => setEditingId(highlight.id)}
-                        title="点击编辑亮点名称"
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            setEditingId(highlight.id)
-                          }
-                        }}
-                      >
-                        <Card.Title className="version-label-text">{highlight.label || '未命名亮点'}</Card.Title>
-                        <Pencil className="edit-pencil-icon" size={12} aria-hidden="true" />
-                      </div>
-                    )}
-
-                    {!readOnly && (
-                      <div className="version-actions">
-                      {isEditing ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="version-action-btn"
-                          aria-label={`完成编辑 ${highlight.label}`}
-                          onPress={handleFinishEditing}
-                        >
-                          <Check size={12} aria-hidden="true" />
-                          <span>完成</span>
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="version-action-btn"
-                          aria-label={`编辑 ${highlight.label}`}
-                          onPress={() => setEditingId(highlight.id)}
-                        >
-                          <Pencil size={12} aria-hidden="true" />
-                          <span>编辑</span>
-                        </Button>
-                      )}
-
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="version-action-btn"
-                        aria-label={`复制 ${highlight.label}`}
-                        onPress={() => void handleDuplicateHighlight(highlight)}
-                      >
-                        <Copy size={13} aria-hidden="true" />
-                        <span>复制</span>
-                      </Button>
-
-                      <Button
-                        isIconOnly
-                        size="sm"
-                        variant="ghost"
-                        className="version-action-btn"
-                        aria-label={`删除 ${highlight.label}`}
-                        onPress={() => void handleDeleteHighlight(highlight)}
-                      >
-                        <Trash2 size={13} aria-hidden="true" />
-                      </Button>
-                      </div>
-                    )}
-                  </Card.Header>
-
-                  {isEditing ? (
-                    <Card.Content className="resume-version-card-content">
-                      <MilkdownEditor
-                        id={`highlight-${highlight.id}`}
-                        cacheKey={`highlight-${highlight.id}`}
-                        value={highlight.content}
-                        rows={4}
-                        placeholder="编写这条写法的完整正文（支持 Markdown，包含行动动词、量化结果与核心技术细节）..."
-                        onChange={(val) => handleUpdateContent(highlight.id, val)}
-                      />
-                    </Card.Content>
-                  ) : readOnly ? (
-                    <Card.Content className="version-content-preview-container">
-                      <MilkdownView content={highlight.content} placeholder="暂无描述内容" />
-                    </Card.Content>
-                  ) : (
-                    <Card.Content
-                      className="version-content-preview-container"
-                      onClick={() => setEditingId(highlight.id)}
-                      title="点击编辑简历亮点正文"
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          setEditingId(highlight.id)
-                        }
-                      }}
+            <AnimatePresence initial={false}>
+              {highlights.map((highlight) => {
+                const isEditing = editingId === highlight.id
+                const isConfirmingDelete = confirmingDeleteId === highlight.id
+                return (
+                  <motion.div
+                    key={highlight.id}
+                    layout
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96, transition: LIST_ITEM_EXIT_TRANSITION }}
+                    transition={LIST_ITEM_TRANSITION}
+                  >
+                    <Card
+                      role="article"
+                      className={`resume-version-card ${isEditing ? 'resume-version-card--editing' : 'resume-version-card--readonly'}`}
+                      aria-label={`简历亮点: ${highlight.label}`}
                     >
-                      <MilkdownView
-                        content={highlight.content}
-                        placeholder="暂无描述内容，点击开始编写（支持 Markdown）..."
-                      />
-                    </Card.Content>
-                  )}
-                </Card>
-              )
-            })}
+                      <Card.Header className="resume-version-card-header">
+                        {isEditing ? (
+                          <Input
+                            id={`highlight-label-${highlight.id}`}
+                            type="text"
+                            className="version-label-input"
+                            value={highlight.label}
+                            autoFocus
+                            aria-label={`${highlight.label || '简历亮点'} 名称`}
+                            placeholder="亮点名称，例如：技术深度版"
+                            onChange={(e) => handleUpdateLabel(highlight.id, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                handleFinishEditing()
+                              }
+                            }}
+                          />
+                        ) : readOnly ? (
+                          <div className="version-label-readonly">
+                            <Sparkles className="version-sparkle-icon" size={13} aria-hidden="true" />
+                            <Card.Title className="version-label-text">{highlight.label || '未命名亮点'}</Card.Title>
+                          </div>
+                        ) : (
+                          <div
+                            className="version-label-display"
+                            onClick={() => {
+                              setConfirmingDeleteId(null)
+                              setEditingId(highlight.id)
+                            }}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                setConfirmingDeleteId(null)
+                                setEditingId(highlight.id)
+                              }
+                            }}
+                          >
+                            <Sparkles className="version-sparkle-icon" size={13} aria-hidden="true" />
+                            <Card.Title className="version-label-text">{highlight.label || '未命名亮点'}</Card.Title>
+                            <Pencil className="edit-pencil-icon" size={12} aria-hidden="true" />
+                          </div>
+                        )}
+
+                        {!readOnly && (
+                          <div className="version-actions">
+                            {isConfirmingDelete ? (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  className="version-action-btn"
+                                  aria-label={`确认删除 ${highlight.label}`}
+                                  onPress={() => void handleDeleteHighlight(highlight)}
+                                >
+                                  确认删除
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="version-action-btn"
+                                  aria-label={`取消删除 ${highlight.label}`}
+                                  onPress={() => setConfirmingDeleteId(null)}
+                                >
+                                  取消
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                {isEditing ? (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="version-action-btn"
+                                    aria-label={`完成编辑 ${highlight.label}`}
+                                    onPress={handleFinishEditing}
+                                  >
+                                    <Check size={12} aria-hidden="true" />
+                                    <span>完成</span>
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="version-action-btn"
+                                    aria-label={`编辑 ${highlight.label}`}
+                                    onPress={() => setEditingId(highlight.id)}
+                                  >
+                                    <Pencil size={12} aria-hidden="true" />
+                                    <span>编辑</span>
+                                  </Button>
+                                )}
+
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="version-action-btn"
+                                  aria-label={`复制 ${highlight.label}`}
+                                  onPress={() => void handleDuplicateHighlight(highlight)}
+                                >
+                                  <Copy size={13} aria-hidden="true" />
+                                  <span>复制</span>
+                                </Button>
+
+                                <Button
+                                  isIconOnly
+                                  size="sm"
+                                  variant="ghost"
+                                  className="version-action-btn"
+                                  aria-label={`删除 ${highlight.label}`}
+                                  onPress={() => setConfirmingDeleteId(highlight.id)}
+                                >
+                                  <Trash2 size={13} aria-hidden="true" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </Card.Header>
+
+                      {isEditing ? (
+                        <Card.Content className="resume-version-card-content">
+                          <MilkdownEditor
+                            id={`highlight-${highlight.id}`}
+                            cacheKey={`highlight-${highlight.id}`}
+                            value={highlight.content}
+                            rows={4}
+                            placeholder="编写这条简历亮点的完整正文（支持 Markdown，包含行动动词、量化结果与关键细节）..."
+                            onChange={(val) => handleUpdateContent(highlight.id, val)}
+                          />
+                        </Card.Content>
+                      ) : readOnly ? (
+                        <Card.Content className="version-content-preview-container">
+                          <MilkdownView content={highlight.content} placeholder="暂无亮点内容" />
+                        </Card.Content>
+                      ) : (
+                        <Card.Content
+                          className="version-content-preview-container"
+                          onClick={() => {
+                            setConfirmingDeleteId(null)
+                            setEditingId(highlight.id)
+                          }}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setConfirmingDeleteId(null)
+                              setEditingId(highlight.id)
+                            }
+                          }}
+                        >
+                          <MilkdownView
+                            content={highlight.content}
+                            placeholder="暂无亮点内容，点击开始编写（支持 Markdown）..."
+                          />
+                        </Card.Content>
+                      )}
+                    </Card>
+                  </motion.div>
+                )
+              })}
+            </AnimatePresence>
           </div>
         )}
       </div>

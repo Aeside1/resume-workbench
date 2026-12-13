@@ -177,7 +177,6 @@ describe('认证后的工作台（2.0 顶栏导航与默认对话页）', () => 
     mocked.workContents.mockResolvedValue([first, second])
     mocked.updateWorkContent.mockResolvedValue({ ...first, title: '第一项（已编辑）' })
     mocked.deleteWorkContent.mockResolvedValue(undefined as any)
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
 
     await loginAs('content-actions@example.com')
     goToModule('经历内容')
@@ -320,14 +319,18 @@ describe('认证后的工作台（2.0 顶栏导航与默认对话页）', () => 
     fireEvent.click(screen.getByRole('button', { name: '编辑' }))
     fireEvent.change(screen.getByLabelText('工作项标题'), { target: { value: '未保存改动' } })
 
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     goToModule('对话')
-    expect(confirmSpy).toHaveBeenCalledTimes(1)
+    const discardModal1 = await screen.findByRole('dialog', { name: '放弃未保存的修改' })
+    fireEvent.click(within(discardModal1).getByRole('button', { name: '继续编辑' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '放弃未保存的修改' })).not.toBeInTheDocument()
+    })
     expect(screen.getByRole('heading', { level: 2, name: '平台项目' })).toBeInTheDocument()
 
     goToModule('对话')
-    expect(confirmSpy).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole('heading', { name: '对话即控制台' })).toBeInTheDocument()
+    const discardModal2 = await screen.findByRole('dialog', { name: '放弃未保存的修改' })
+    fireEvent.click(within(discardModal2).getByRole('button', { name: '放弃修改并离开' }))
+    expect(await screen.findByRole('heading', { name: '对话即控制台' })).toBeInTheDocument()
   })
 })
 

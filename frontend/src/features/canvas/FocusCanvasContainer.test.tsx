@@ -306,7 +306,6 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
   })
 
   it('点击单项工作卡片右上角“删除”按钮，确认后调用 API 并在画布和大纲中同步移除', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.spyOn(api, 'deleteWorkContent').mockResolvedValue(undefined as any)
 
     render(
@@ -470,7 +469,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
 
     // 点击第一个工作项的“简历亮点提炼”胶囊按钮
     const card101 = document.getElementById('work-content-101')!
-    const drawerBtn101 = within(card101).getByRole('button', { name: '简历亮点提炼' })
+    const drawerBtn101 = within(card101).getByRole('button', { name: '简历亮点' })
     fireEvent.click(drawerBtn101)
 
     // 验证抽屉滑出并关联该工作项
@@ -495,7 +494,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
 
     // 打开第一个工作项的抽屉
     const card101 = document.getElementById('work-content-101')!
-    const drawerBtn101 = within(card101).getByRole('button', { name: '简历亮点提炼' })
+    const drawerBtn101 = within(card101).getByRole('button', { name: '简历亮点' })
     fireEvent.click(drawerBtn101)
 
     const drawer = await screen.findByRole('dialog', { name: '简历亮点提炼抽屉' })
@@ -504,7 +503,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
 
     // 抽屉是模态覆盖层：React Aria 给背景加 inert（不可交互 + 移出无障碍树），
     // 因此打开状态下无法操作画布按钮（换绑需先关闭抽屉）
-    expect(screen.queryByRole('button', { name: '简历亮点提炼' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '简历亮点' })).not.toBeInTheDocument()
 
     // 关闭抽屉后，点击第二个工作项的胶囊按钮 → 抽屉换绑到该工作项
     fireEvent.keyDown(drawer, { key: 'Escape' })
@@ -513,7 +512,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
     })
 
     const card102 = document.getElementById('work-content-102')!
-    const drawerBtn102 = within(card102).getByRole('button', { name: '简历亮点提炼' })
+    const drawerBtn102 = within(card102).getByRole('button', { name: '简历亮点' })
     fireEvent.click(drawerBtn102)
 
     const reboundDrawer = await screen.findByRole('dialog', { name: '简历亮点提炼抽屉' })
@@ -538,7 +537,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
 
     // 打开第二个工作项的抽屉
     const card102 = document.getElementById('work-content-102')!
-    const drawerBtn102 = within(card102).getByRole('button', { name: '简历亮点提炼' })
+    const drawerBtn102 = within(card102).getByRole('button', { name: '简历亮点' })
     fireEvent.click(drawerBtn102)
 
     await screen.findByText('工程效率版')
@@ -568,7 +567,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
 
     // 打开第一个工作项的抽屉
     const card101 = document.getElementById('work-content-101')!
-    const drawerBtn101 = within(card101).getByRole('button', { name: '简历亮点提炼' })
+    const drawerBtn101 = within(card101).getByRole('button', { name: '简历亮点' })
     fireEvent.click(drawerBtn101)
 
     const drawer = await screen.findByRole('dialog', { name: '简历亮点提炼抽屉' })
@@ -594,7 +593,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
 
     // 打开抽屉
     const card101 = document.getElementById('work-content-101')!
-    const drawerBtn101 = within(card101).getByRole('button', { name: '简历亮点提炼' })
+    const drawerBtn101 = within(card101).getByRole('button', { name: '简历亮点' })
     fireEvent.click(drawerBtn101)
     expect(await screen.findByRole('dialog', { name: '简历亮点提炼抽屉' })).toBeInTheDocument()
     expect(document.getElementById('work-content-101')).toHaveClass('work-content-card--active')
@@ -907,5 +906,39 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
     // 已在最前还按上方向键：越界不产生请求
     fireEvent.keyDown(screen.getAllByLabelText('拖拽调整排序')[0], { key: 'ArrowUp' })
     expect(reorder).toHaveBeenCalledTimes(1)
+  })
+
+  it('画布工作项支持归档与「显示已归档」开关闭环，可在画布内查看并恢复被归档工作项', async () => {
+    let itemsState = mockContents.map((it) => ({ ...it }))
+    vi.spyOn(api, 'workContents').mockImplementation(async (_token, _groupId, includeArchived) =>
+      includeArchived ? [...itemsState] : itemsState.filter((it) => !it.archived)
+    )
+    const archiveSpy = vi.spyOn(api, 'archiveWorkContent').mockImplementation(async (_token, id) => {
+      itemsState = itemsState.map((it) => (it.id === id ? { ...it, archived: true } : it))
+      return itemsState.find((it) => it.id === id)!
+    })
+    const restoreSpy = vi.spyOn(api, 'restoreWorkContent').mockImplementation(async (_token, id) => {
+      itemsState = itemsState.map((it) => (it.id === id ? { ...it, archived: false } : it))
+      return itemsState.find((it) => it.id === id)!
+    })
+
+    render(<FocusCanvasContainer session={mockSession} group={mockGroup} />)
+    await screen.findByRole('heading', { level: 3, name: '重构可视化拖拽画布核心渲染引擎' })
+
+    const card101 = document.getElementById('work-content-101')!
+    fireEvent.click(within(card101).getByRole('button', { name: '归档工作内容' }))
+
+    await waitFor(() => expect(archiveSpy).toHaveBeenCalledWith('test-token', 101))
+    // 默认未开启「显示已归档」时，归档后立即从在用列表隐藏
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { level: 3, name: '重构可视化拖拽画布核心渲染引擎' })).not.toBeInTheDocument()
+    })
+
+    // 打开「显示已归档」开关即可找回并点击「恢复」
+    fireEvent.click(screen.getByRole('switch', { name: '显示已归档' }))
+    expect(await screen.findByRole('heading', { level: 3, name: '重构可视化拖拽画布核心渲染引擎' })).toBeInTheDocument()
+    const archivedCard101 = document.getElementById('work-content-101')!
+    fireEvent.click(within(archivedCard101).getByRole('button', { name: '恢复工作内容' }))
+    await waitFor(() => expect(restoreSpy).toHaveBeenCalledWith('test-token', 101))
   })
 })

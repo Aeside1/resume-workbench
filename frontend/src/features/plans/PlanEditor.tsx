@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Chip } from '@heroui/react'
-import { Download, Eye, FilePlus2, History, Pencil, Plus } from 'lucide-react'
+import { Alert, Button, Chip, Spinner } from '@heroui/react'
+import { Building2, Download, Eye, FilePlus2, FolderKanban, History, Plus } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   api,
   type PlanArchive,
@@ -14,6 +15,7 @@ import {
 import type { Session } from '../../session'
 import { useToast } from '../../components/ui/Toast'
 import { EmptyStateCard } from '../hub/EmptyStateCard'
+import { CONTENT_SETTLE_FROM, CONTENT_SETTLE_TO, CONTENT_SETTLE_TRANSITION } from '../motion'
 import { WorkAreaHeader } from '../WorkAreaHeader'
 import type { SaveStatus } from '../useTransientSaveStatus'
 import { AddExperienceGroupDialog } from './AddExperienceGroupDialog'
@@ -47,6 +49,7 @@ export function PlanEditor({ session, plan, saveStatus, onSaveStatusChange, onEx
   const [pickerBlock, setPickerBlock] = useState<PlanBlock | null>(null)
   const [isAddGroupOpen, setIsAddGroupOpen] = useState(false)
   const [isPreview, setIsPreview] = useState(false)
+  const [hasToggledPreview, setHasToggledPreview] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const toast = useToast()
@@ -143,29 +146,42 @@ export function PlanEditor({ session, plan, saveStatus, onSaveStatusChange, onEx
     )
   }
 
-  const handleBlockOrder = async (sourceIndex: number, targetIndex: number) => {
-    if (sourceIndex === targetIndex) return
-    const reordered = [...blocks]
-    const [moved] = reordered.splice(sourceIndex, 1)
-    reordered.splice(targetIndex, 0, moved)
-    await runMutation(() => api.reorderPlanBlocks(session.token, plan.id, reordered.map((block) => block.id)))
-  }
-
+  /**
+   * 在同一板块（实习经历 / 项目经历）内上移或下移经历块：
+   * 找到同类型相邻经历块并在完整 blocks 序列中交换位置，避免跨板块空移。
+   */
   const handleMoveBlock = async (block: PlanBlock, direction: -1 | 1) => {
-    const index = blocks.findIndex((candidate) => candidate.id === block.id)
-    await handleBlockOrder(index, index + direction)
+    const sameSection = blocks.filter((candidate) => candidate.type === block.type)
+    const sectionPos = sameSection.findIndex((candidate) => candidate.id === block.id)
+    const neighbor = sameSection[sectionPos + direction]
+    if (sectionPos === -1 || !neighbor) return
+
+    const sourceIndex = blocks.findIndex((candidate) => candidate.id === block.id)
+    const targetIndex = blocks.findIndex((candidate) => candidate.id === neighbor.id)
+    if (sourceIndex === -1 || targetIndex === -1 || sourceIndex === targetIndex) return
+
+    const reordered = [...blocks]
+    reordered[sourceIndex] = neighbor
+    reordered[targetIndex] = block
+    await runMutation(() => api.reorderPlanBlocks(session.token, plan.id, reordered.map((entry) => entry.id)))
   }
 
   const handleMoveItem = async (block: PlanBlock, index: number, direction: -1 | 1) => {
-    await handleReorderItem(block, index, index + direction)
+    const targetIndex = index + direction
+    if (targetIndex < 0 || targetIndex >= block.items.length) return
+    const reordered = [...block.items]
+    const [moved] = reordered.splice(index, 1)
+    reordered.splice(targetIndex, 0, moved)
+    await handleCommitItemsOrder(block, reordered)
   }
 
-  const handleReorderItem = async (block: PlanBlock, sourceIndex: number, targetIndex: number) => {
-    if (sourceIndex === targetIndex || targetIndex < 0 || targetIndex >= block.items.length) return
-    const reordered = [...block.items]
-    const [moved] = reordered.splice(sourceIndex, 1)
-    reordered.splice(targetIndex, 0, moved)
-    await runMutation(() => api.reorderPlanItems(session.token, plan.id, block.id, reordered.map((item) => item.id)))
+  const handleCommitItemsOrder = async (block: PlanBlock, nextItems: PlanItem[]) => {
+    const prevIds = block.items.map((item) => item.id)
+    const nextIds = nextItems.map((item) => item.id)
+    if (prevIds.length === nextIds.length && prevIds.every((id, idx) => id === nextIds[idx])) {
+      return
+    }
+    await runMutation(() => api.reorderPlanItems(session.token, plan.id, block.id, nextIds))
   }
 
   const handleRemoveBlock = async (block: PlanBlock) => {
@@ -200,30 +216,36 @@ export function PlanEditor({ session, plan, saveStatus, onSaveStatusChange, onEx
     toast.success('已下载简历文稿（Markdown）')
   }
 
-  const renderBlockSection = (title: string, sectionBlocks: PlanBlock[]) => (
-    <section className="plan-editor-section" aria-label={title} key={title}>
-      <h3 className="plan-editor-section-title">{title}</h3>
-      {sectionBlocks.length === 0 ? (
-        <p className="plan-editor-section-empty">还没有内容。添加这段经历并挑亮点后会出现在这里。</p>
-      ) : (
-        sectionBlocks.map((block) => (
-          <PlanBlockCard
-            key={block.id}
-            block={block}
-            index={blocks.findIndex((candidate) => candidate.id === block.id)}
-            total={blocks.length}
-            onAddHighlight={handleOpenPicker}
-            onRemoveBlock={handleRemoveBlock}
-            onMoveBlock={handleMoveBlock}
-            onToggleTitles={handleToggleTitles}
-            onRemoveItem={handleRemoveItem}
-            onMoveItem={handleMoveItem}
-            onReorderItem={handleReorderItem}
-          />
-        ))
-      )}
-    </section>
-  )
+  const renderBlockSection = (title: string, sectionType: 'internship' | 'project', sectionBlocks: PlanBlock[]) => {
+    const SectionIcon = sectionType === 'internship' ? Building2 : FolderKanban
+    return (
+      <section className="plan-editor-section" aria-label={title} key={title}>
+        <div className="plan-editor-section-head">
+          <SectionIcon size={16} className="plan-editor-section-icon" aria-hidden="true" />
+          <h3 className="plan-editor-section-title">{title}</h3>
+        </div>
+        {sectionBlocks.length === 0 ? (
+          <p className="plan-editor-section-empty">还没有内容。添加这段经历并挑亮点后会出现在这里。</p>
+        ) : (
+          sectionBlocks.map((block, sectionIndex) => (
+            <PlanBlockCard
+              key={block.id}
+              block={block}
+              index={sectionIndex}
+              total={sectionBlocks.length}
+              onAddHighlight={handleOpenPicker}
+              onRemoveBlock={handleRemoveBlock}
+              onMoveBlock={handleMoveBlock}
+              onToggleTitles={handleToggleTitles}
+              onRemoveItem={handleRemoveItem}
+              onMoveItem={handleMoveItem}
+              onCommitItemsOrder={handleCommitItemsOrder}
+            />
+          ))
+        )}
+      </section>
+    )
+  }
 
   return (
     <div className="plan-editor">
@@ -242,7 +264,10 @@ export function PlanEditor({ session, plan, saveStatus, onSaveStatusChange, onEx
               size="sm"
               variant={isPreview ? 'secondary' : 'ghost'}
               aria-pressed={isPreview}
-              onPress={() => setIsPreview((current) => !current)}
+              onPress={() => {
+                setHasToggledPreview(true)
+                setIsPreview((current) => !current)
+              }}
             >
               <Eye size={14} aria-hidden="true" />
               {isPreview ? '返回编排' : '预览'}
@@ -266,16 +291,32 @@ export function PlanEditor({ session, plan, saveStatus, onSaveStatusChange, onEx
       />
 
       {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
+        <Alert status="danger" role="alert">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Description>{error}</Alert.Description>
+          </Alert.Content>
+        </Alert>
       )}
       {toast.ToastPortal}
 
       {isPreview ? (
-        <PlanDocumentView markdown={document?.markdown ?? ''} />
+        <motion.div
+          key="plan-preview-mode"
+          initial={CONTENT_SETTLE_FROM}
+          animate={CONTENT_SETTLE_TO}
+          transition={CONTENT_SETTLE_TRANSITION}
+        >
+          <PlanDocumentView markdown={document?.markdown ?? ''} />
+        </motion.div>
       ) : (
-        <div className="plan-editor-layout">
+        <motion.div
+          key="plan-compose-mode"
+          initial={hasToggledPreview ? CONTENT_SETTLE_FROM : false}
+          animate={CONTENT_SETTLE_TO}
+          transition={CONTENT_SETTLE_TRANSITION}
+          className="plan-editor-layout"
+        >
           <div className="plan-editor-body">
             <div className="plan-editor-toolbar">
               <Button variant="primary" size="sm" onPress={() => void handleOpenAddGroup()}>
@@ -285,31 +326,40 @@ export function PlanEditor({ session, plan, saveStatus, onSaveStatusChange, onEx
               <span className="plan-editor-hint">板块由经历分组的类型自动决定；已归档的内容不会再出现在候选里。</span>
             </div>
 
-            {!loading && blocks.length === 0 ? (
+            {loading && !detail ? (
+              <div className="hub-loading-state" role="status">
+                <Spinner size="sm" aria-hidden="true" />
+                <span>正在载入简历大纲…</span>
+              </div>
+            ) : !loading && blocks.length === 0 ? (
               <EmptyStateCard
                 title="先添加一段经历"
                 description="这份简历还是空的。点「添加经历分组」把一段实习或项目经历纳入方案，再在块内挑简历亮点。"
                 actionLabel="添加经历分组"
+                actionIcon={<Plus size={16} aria-hidden="true" />}
                 onAction={() => void handleOpenAddGroup()}
                 icon={<FilePlus2 size={32} aria-hidden="true" />}
               />
             ) : (
               <>
-                {renderBlockSection('实习经历', internshipBlocks)}
-                {renderBlockSection('项目经历', projectBlocks)}
+                {renderBlockSection('实习经历', 'internship', internshipBlocks)}
+                {renderBlockSection('项目经历', 'project', projectBlocks)}
               </>
             )}
           </div>
 
-          {isHistoryOpen && (
-            <PlanHistoryPanel
-              archives={archives}
-              isLoading={loading}
-              onRestore={handleRestoreArchive}
-              onClose={() => setIsHistoryOpen(false)}
-            />
-          )}
-        </div>
+          <AnimatePresence initial={false}>
+            {isHistoryOpen && (
+              <PlanHistoryPanel
+                key="plan-history-sidebar"
+                archives={archives}
+                isLoading={loading}
+                onRestore={handleRestoreArchive}
+                onClose={() => setIsHistoryOpen(false)}
+              />
+            )}
+          </AnimatePresence>
+        </motion.div>
       )}
 
       <AddExperienceGroupDialog

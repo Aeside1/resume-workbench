@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Button, Input, Label, Modal, TextArea } from '@heroui/react'
+import { Alert, Button, Input, Label, Modal, TextArea } from '@heroui/react'
 import type { ResumePlan } from '../../api'
 
 export type PlanDraft = { name: string; purpose: string }
@@ -13,6 +13,7 @@ export type PlanFormModalProps = {
 }
 
 const emptyDraft: PlanDraft = { name: '', purpose: '' }
+const FORM_ID = 'plan-modal-form'
 
 /** 新建 / 编辑简历方案（名称 + 简历用途）。 */
 export function PlanFormModal({ isOpen, plan = null, onClose, onSubmit }: PlanFormModalProps) {
@@ -38,7 +39,7 @@ export function PlanFormModal({ isOpen, plan = null, onClose, onSubmit }: PlanFo
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const name = draft.name.trim()
-    if (!name) return
+    if (!name || submitting) return
     setSubmitting(true)
     setError('')
     try {
@@ -54,19 +55,22 @@ export function PlanFormModal({ isOpen, plan = null, onClose, onSubmit }: PlanFo
   return (
     <Modal.Root isOpen={isOpen} onOpenChange={(open) => !open && handleClose()}>
       <Modal.Backdrop>
-        <Modal.Container size="md">
-          <Modal.Dialog>
-            <form onSubmit={handleSubmit} className="plan-form">
-              <Modal.Header>
-                <Modal.Heading>{isEditing ? '编辑简历方案' : '新建简历方案'}</Modal.Heading>
-                <Modal.CloseTrigger aria-label="关闭弹窗" />
-              </Modal.Header>
+        <Modal.Container size="md" scroll="inside">
+          <Modal.Dialog aria-label={isEditing ? '编辑简历方案' : '新建简历方案'}>
+            <Modal.Header>
+              <Modal.Heading>{isEditing ? '编辑简历方案' : '新建简历方案'}</Modal.Heading>
+              <Modal.CloseTrigger aria-label="关闭弹窗" />
+            </Modal.Header>
 
-              <Modal.Body>
+            <Modal.Body>
+              <form id={FORM_ID} onSubmit={(e) => void handleSubmit(e)} className="modal-scroll-body">
                 {error && (
-                  <p className="error" role="alert">
-                    {error}
-                  </p>
+                  <Alert status="danger" role="alert">
+                    <Alert.Indicator />
+                    <Alert.Content>
+                      <Alert.Description>{error}</Alert.Description>
+                    </Alert.Content>
+                  </Alert>
                 )}
 
                 <div className="field">
@@ -90,17 +94,22 @@ export function PlanFormModal({ isOpen, plan = null, onClose, onSubmit }: PlanFo
                     rows={2}
                   />
                 </div>
-              </Modal.Body>
+              </form>
+            </Modal.Body>
 
-              <Modal.Footer>
-                <Button type="button" variant="ghost" onPress={handleClose} isDisabled={submitting}>
-                  取消
-                </Button>
-                <Button type="submit" variant="primary" isDisabled={submitting || !draft.name.trim()}>
-                  {submitting ? '保存中...' : isEditing ? '保存修改' : '创建简历方案'}
-                </Button>
-              </Modal.Footer>
-            </form>
+            <Modal.Footer>
+              <Button type="button" variant="ghost" onPress={handleClose} isDisabled={submitting}>
+                取消
+              </Button>
+              <Button
+                type="submit"
+                form={FORM_ID}
+                variant="primary"
+                isDisabled={submitting || !draft.name.trim()}
+              >
+                {submitting ? '保存中...' : isEditing ? '保存修改' : '创建简历方案'}
+              </Button>
+            </Modal.Footer>
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

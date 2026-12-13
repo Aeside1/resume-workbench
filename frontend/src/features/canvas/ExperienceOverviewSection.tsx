@@ -11,8 +11,10 @@ import {
   Select,
   TextArea
 } from '@heroui/react'
-import { ChevronDown, Pencil } from 'lucide-react'
+import { Building2, ChevronDown, FolderKanban, Pencil } from 'lucide-react'
+import { motion } from 'framer-motion'
 import type { ExperienceGroup } from '../../api'
+import { DISCLOSURE_TRANSITION } from '../motion'
 
 export type ExperienceOverviewSectionProps = {
   group: ExperienceGroup
@@ -43,6 +45,7 @@ export function ExperienceOverviewSection({ group, onUpdate }: ExperienceOvervie
   }, [group])
 
   const isInternship = group.type === 'internship'
+  const GroupTypeIcon = isInternship ? Building2 : FolderKanban
   const hasDates = Boolean(group.start_date || group.end_date)
 
   const handleSave = async (e: FormEvent) => {
@@ -84,7 +87,14 @@ export function ExperienceOverviewSection({ group, onUpdate }: ExperienceOvervie
     >
       <Card.Content>
         {isEditing ? (
-          <form className="overview-edit-form" onSubmit={handleSave}>
+          <motion.form
+            key="overview-editing"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={DISCLOSURE_TRANSITION}
+            className="overview-edit-form"
+            onSubmit={handleSave}
+          >
             <div className="edit-form-header">
               <span className="edit-form-kicker">编辑经历概况</span>
             </div>
@@ -118,8 +128,14 @@ export function ExperienceOverviewSection({ group, onUpdate }: ExperienceOvervie
                   </Select.Trigger>
                   <Select.Popover className="experience-type-popover">
                     <ListBox>
-                      <ListBoxItem id="internship" textValue="实习经历">实习经历</ListBoxItem>
-                      <ListBoxItem id="project" textValue="项目经历">项目经历</ListBoxItem>
+                      <ListBoxItem id="internship" textValue="实习经历">
+                        <Building2 size={14} aria-hidden="true" />
+                        <span>实习经历</span>
+                      </ListBoxItem>
+                      <ListBoxItem id="project" textValue="项目经历">
+                        <FolderKanban size={14} aria-hidden="true" />
+                        <span>项目经历</span>
+                      </ListBoxItem>
                     </ListBox>
                   </Select.Popover>
                 </Select>
@@ -164,7 +180,7 @@ export function ExperienceOverviewSection({ group, onUpdate }: ExperienceOvervie
                 value={draft.description}
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
                 rows={3}
-                placeholder="简述整体团队背景、核心使命或主要技术栈..."
+                placeholder="简述整体团队背景、核心职责与关键成果..."
               />
             </div>
 
@@ -185,20 +201,29 @@ export function ExperienceOverviewSection({ group, onUpdate }: ExperienceOvervie
                 取消
               </Button>
             </div>
-          </form>
+          </motion.form>
         ) : (
-          <>
+          <motion.div
+            key="overview-readonly"
+            initial={false}
+            animate={{ opacity: 1 }}
+            transition={DISCLOSURE_TRANSITION}
+          >
             <div className="overview-header-row">
               <div>
                 <Chip
                   size="sm"
                   className={`overview-type-chip ${isInternship ? 'chip-type-internship' : 'chip-project'}`}
                 >
+                  <GroupTypeIcon size={12} aria-hidden="true" />
                   <Chip.Label>{isInternship ? '实习经历' : '项目经历'}</Chip.Label>
                 </Chip>
                 <h2 className="overview-title">{group.name}</h2>
                 <div className="overview-org-date">
-                  <span>{group.organization || '未填写归属'}</span>
+                  <span className="overview-org-item">
+                    <GroupTypeIcon size={14} aria-hidden="true" />
+                    <span>{group.organization || '未填写归属'}</span>
+                  </span>
                   {hasDates && (
                     <>
                       <Separator
@@ -232,7 +257,7 @@ export function ExperienceOverviewSection({ group, onUpdate }: ExperienceOvervie
                 <p>{group.description}</p>
               </div>
             )}
-          </>
+          </motion.div>
         )}
       </Card.Content>
     </Card>

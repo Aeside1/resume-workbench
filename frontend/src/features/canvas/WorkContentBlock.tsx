@@ -1,7 +1,22 @@
 import { FormEvent, useEffect, useState, useMemo, useRef } from 'react'
-import { Button, Chip, Tooltip } from '@heroui/react'
-import { ArrowDown, ArrowUp, Check, ChevronRight, FileText, GripVertical, Maximize2, Trash2 } from 'lucide-react'
+import { Button, Card, Chip, Tooltip } from '@heroui/react'
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronRight,
+  FileText,
+  GripVertical,
+  Maximize2,
+  Pencil,
+  RotateCcw,
+  Sparkles,
+  Trash2
+} from 'lucide-react'
+import { motion } from 'framer-motion'
 import type { WorkContent } from '../../api'
+import { DISCLOSURE_TRANSITION } from '../motion'
 import { MilkdownView, clearMilkdownEditorCache } from '../../components/ui/MilkdownView'
 import { WorkContentFormFields } from './WorkContentFormFields'
 import { useTransientSaveStatus, type SaveStatus } from '../useTransientSaveStatus'
@@ -169,7 +184,7 @@ export function WorkContentBlock({
   )
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
-  const cardRef = useRef<HTMLElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
   const draftRef = useRef(draft)
   draftRef.current = draft
 
@@ -282,173 +297,206 @@ export function WorkContentBlock({
 
   return (
     <>
-      <article
-        ref={cardRef}
+      <Card
+        role="article"
         id={`work-content-${item.id}`}
         className={`work-content-card ${item.archived ? 'archived' : ''} ${isEditing ? 'editing' : ''} ${isActive ? 'work-content-card--active' : ''}`}
         aria-label={`工作项 ${index + 1}: ${item.title}`}
       >
-      {isEditing ? (
-        <form className="work-content-edit-form" onSubmit={handleSubmit}>
-          <div className="edit-form-header">
-            <span className="edit-form-kicker">编辑工作内容</span>
-            <div className="auto-save-container">
-              {saveStatus === 'saving' && (
-                <Chip size="sm" role="status">
-                  <Chip.Label>保存中...</Chip.Label>
-                </Chip>
-              )}
-              {saveStatus === 'saved' && (
-                <Chip size="sm" color="success" variant="soft" role="status">
-                  <Check size={12} aria-hidden="true" />
-                  <Chip.Label>已自动保存</Chip.Label>
-                </Chip>
-              )}
-              {saveStatus === 'unsaved' && (
-                <Chip size="sm" color="warning" variant="soft" role="status">
-                  <Chip.Label>还有未保存内容</Chip.Label>
-                </Chip>
-              )}
-            </div>
-          </div>
-
-          <WorkContentFormFields
-            prefixId={`wc-${item.id}`}
-            draft={draft}
-            onChange={setDraft}
-          />
-        </form>
-      ) : (
-
-        <>
-          <header className="work-content-card-header">
-            <div className="work-content-title-meta">
-              {!readOnly && (
-                <span
-                  className="work-content-drag-handle"
-                  onPointerDown={onDragHandlePointerDown}
-                  onKeyDown={handleDragHandleKeyDown}
-                  style={{ touchAction: 'none' }}
-                  title="按住拖拽调整排序，或用方向键上移、下移"
-                  aria-label="拖拽调整排序"
-                  aria-keyshortcuts="ArrowUp ArrowDown"
-                  role="button"
-                  tabIndex={0}
-                >
-                  <GripVertical size={14} aria-hidden="true" />
+        <div ref={cardRef} className="work-content-card-inner">
+          {isEditing ? (
+            <motion.form
+              key="wc-editing"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={DISCLOSURE_TRANSITION}
+              className="work-content-edit-form"
+              onSubmit={handleSubmit}
+            >
+              <div className="edit-form-header">
+                <span className="edit-form-kicker">
+                  <FileText size={14} aria-hidden="true" />
+                  编辑工作内容
                 </span>
-              )}
-              {/* 窄屏排序（ADR 010）：手指拖拽在手机上不可靠，给两个按钮代替；
-                  桌面由 CSS 隐藏，拖拽与方向键不变 */}
-              {!readOnly && onKeyboardReorder && (
-                <span className="work-content-move-actions">
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="ghost"
-                    aria-label="上移工作内容"
-                    isDisabled={!canMoveUp}
-                    onPress={() => onKeyboardReorder(-1)}
-                  >
-                    <ArrowUp size={14} aria-hidden="true" />
-                  </Button>
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="ghost"
-                    aria-label="下移工作内容"
-                    isDisabled={!canMoveDown}
-                    onPress={() => onKeyboardReorder(1)}
-                  >
-                    <ArrowDown size={14} aria-hidden="true" />
-                  </Button>
-                </span>
-              )}
-              {item.archived && (
-                <Chip size="sm" color="warning" variant="soft">
-                  <Chip.Label>已归档</Chip.Label>
-                </Chip>
-              )}
-              <h3 className="work-content-title">
-                {readOnly ? (
-                  item.title
-                ) : (
-                  <Tooltip>
+                <div className="auto-save-container">
+                  {saveStatus === 'saving' && (
+                    <Chip size="sm" role="status">
+                      <Chip.Label>保存中...</Chip.Label>
+                    </Chip>
+                  )}
+                  {saveStatus === 'saved' && (
+                    <Chip size="sm" color="success" variant="soft" role="status">
+                      <Check size={12} aria-hidden="true" />
+                      <Chip.Label>已自动保存</Chip.Label>
+                    </Chip>
+                  )}
+                  {saveStatus === 'unsaved' && (
+                    <Chip size="sm" color="warning" variant="soft" role="status">
+                      <Chip.Label>还有未保存内容</Chip.Label>
+                    </Chip>
+                  )}
+                </div>
+              </div>
+
+              <WorkContentFormFields
+                prefixId={`wc-${item.id}`}
+                draft={draft}
+                onChange={setDraft}
+              />
+            </motion.form>
+          ) : (
+            <>
+              <header className="work-content-card-header">
+                <div className="work-content-title-meta">
+                  {!readOnly && (
+                    <span
+                      className="work-content-drag-handle"
+                      onPointerDown={onDragHandlePointerDown}
+                      onKeyDown={handleDragHandleKeyDown}
+                      style={{ touchAction: 'none' }}
+                      aria-label="拖拽调整排序"
+                      aria-keyshortcuts="ArrowUp ArrowDown"
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <GripVertical size={14} aria-hidden="true" />
+                    </span>
+                  )}
+                  {/* 窄屏排序（ADR 010）：手指拖拽在手机上不可靠，给两个按钮代替；
+                      桌面由 CSS 隐藏，拖拽与方向键不变 */}
+                  {!readOnly && onKeyboardReorder && (
+                    <span className="work-content-move-actions">
+                      <Button
+                        isIconOnly
+                        size="sm"
+                        variant="ghost"
+                        aria-label="上移工作内容"
+                        isDisabled={!canMoveUp}
+                        onPress={() => onKeyboardReorder(-1)}
+                      >
+                        <ArrowUp size={14} aria-hidden="true" />
+                      </Button>
+                      <Button
+                        isIconOnly
+                        size="sm"
+                        variant="ghost"
+                        aria-label="下移工作内容"
+                        isDisabled={!canMoveDown}
+                        onPress={() => onKeyboardReorder(1)}
+                      >
+                        <ArrowDown size={14} aria-hidden="true" />
+                      </Button>
+                    </span>
+                  )}
+                  {item.archived && (
+                    <Chip size="sm" className="chip-archived">
+                      <Chip.Label>已归档</Chip.Label>
+                    </Chip>
+                  )}
+                  <h3 className="work-content-title">
+                    {readOnly ? (
+                      item.title
+                    ) : (
+                      <Tooltip>
+                        <Button
+                          size="lg"
+                          variant="ghost"
+                          onPress={onStartEdit}
+                        >
+                          {item.title}
+                        </Button>
+                        <Tooltip.Content>单击就地编辑</Tooltip.Content>
+                      </Tooltip>
+                    )}
+                  </h3>
+                </div>
+
+                {!readOnly && (
+                  <div className="work-content-actions">
                     <Button
-                      size="lg"
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => onOpenZenMode?.()}
+                      aria-label="展开专注模式"
+                    >
+                      <Maximize2 size={13} aria-hidden="true" />
+                      展开专注
+                    </Button>
+                    <Button
+                      size="sm"
                       variant="ghost"
                       onPress={onStartEdit}
                     >
-                      {item.title}
+                      <Pencil size={13} aria-hidden="true" />
+                      编辑
                     </Button>
-                    <Tooltip.Content>单击就地编辑</Tooltip.Content>
-                  </Tooltip>
+                    {onArchive && (
+                      item.archived ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-label="恢复工作内容"
+                          onPress={onArchive}
+                        >
+                          <RotateCcw size={13} aria-hidden="true" />
+                          恢复
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label="归档工作内容"
+                          onPress={onArchive}
+                        >
+                          <Archive size={13} aria-hidden="true" />
+                          归档
+                        </Button>
+                      )
+                    )}
+                    <Button
+                      size="sm"
+                      variant="danger-soft"
+                      onPress={() => setIsDeleteModalOpen(true)}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      删除
+                    </Button>
+                  </div>
                 )}
-              </h3>
-            </div>
+              </header>
 
-            {!readOnly && (
-              <div className="work-content-actions">
+              {/* 正文区域是卡片内唯一的“点击进入编辑”热区 */}
+              <div
+                className="work-content-typography-body work-content-card-body"
+                onClick={() => {
+                  if (!readOnly) {
+                    onStartEdit()
+                  }
+                }}
+              >
+                <MilkdownView
+                  content={combinedContent}
+                  placeholder={readOnly ? '暂无工作内容记录' : '暂无工作内容记录，点击此处或“展开专注”开始沉淀...'}
+                />
+              </div>
+
+              <footer className="work-content-card-footer">
                 <Button
                   size="sm"
                   variant="ghost"
-                  onPress={() => onOpenZenMode?.()}
-                  aria-label="展开专注模式"
+                  className={`resume-desc-trigger-btn${isActive ? ' resume-desc-trigger-btn--active' : ''}`}
+                  onPress={() => onOpenDrawer?.()}
+                  aria-label="简历亮点"
                 >
-                  <Maximize2 size={13} aria-hidden="true" />
-                  展开专注
+                  <Sparkles className="resume-trigger-icon" size={14} aria-hidden="true" />
+                  <span>简历亮点</span>
+                  <ChevronRight className="resume-trigger-arrow" size={14} aria-hidden="true" />
                 </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onPress={onStartEdit}
-                >
-                  编辑
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger-soft"
-                  onPress={() => setIsDeleteModalOpen(true)}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                  删除
-                </Button>
-              </div>
-            )}
-
-          </header>
-
-          {/* 正文区域是卡片内唯一的“点击进入编辑”热区 */}
-          <div
-            className="work-content-typography-body work-content-card-body"
-            onClick={() => {
-              if (!readOnly) {
-                onStartEdit()
-              }
-            }}
-          >
-            <MilkdownView
-              content={combinedContent}
-              placeholder={readOnly ? '暂无工作内容记录' : '暂无工作内容记录，点击此处或“展开专注”开始沉淀...'}
-            />
-          </div>
-
-          <footer className="work-content-card-footer">
-            <Button
-              size="sm"
-              variant="outline"
-              className={`resume-desc-trigger-btn${isActive ? ' resume-desc-trigger-btn--active' : ''}`}
-              onPress={() => onOpenDrawer?.()}
-              aria-label="简历亮点提炼"
-            >
-              <FileText className="resume-trigger-icon" size={15} aria-hidden="true" />
-              <span>简历亮点提炼</span>
-              <ChevronRight className="resume-trigger-arrow" size={14} aria-hidden="true" />
-            </Button>
-          </footer>
-        </>
-      )}
-    </article>
+              </footer>
+            </>
+          )}
+        </div>
+      </Card>
 
     <ConfirmDeleteWorkContentModal
       isOpen={isDeleteModalOpen}

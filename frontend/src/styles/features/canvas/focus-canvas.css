@@ -120,6 +120,12 @@
   flex-wrap: wrap;
 }
 
+.overview-org-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* HeroUI Separator 提供竖线与分隔色，这里只定高度 */
 .overview-meta-divider {
   height: 12px;

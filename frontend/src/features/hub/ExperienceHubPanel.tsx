@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Button, Chip, Tabs } from '@heroui/react'
-import { Archive, FilePlus2, Plus } from 'lucide-react'
+import { Alert, Button, Chip, Spinner, Tabs } from '@heroui/react'
+import { Archive, FilePlus2, MessageSquare, Plus } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { api, isReferenceBlocked, type ExperienceGroup, type WorkContent } from '../../api'
+import { api, isReferenceBlocked, type ExperienceGroup } from '../../api'
 import type { Session } from '../../session'
 import { useToast } from '../../components/ui/Toast'
+import { LIST_ITEM_EXIT_TRANSITION, LIST_ITEM_TRANSITION } from '../motion'
 import { CreateExperienceDraft, CreateExperienceModal } from './CreateExperienceModal'
 import { EditExperienceDraft, EditExperienceModal } from './EditExperienceModal'
 import { ConfirmDeleteModal } from './ConfirmDeleteModal'
 import { EmptyStateCard } from './EmptyStateCard'
 import { ExperienceGroupCard } from './ExperienceGroupCard'
 import { ReferenceBlockedModal } from '../ReferenceBlockedModal'
-
 
 const isTestEnv = import.meta.env.MODE === 'test'
 
@@ -20,12 +20,15 @@ export type ExperienceHubPanelProps = {
   /** 游客态只读示例内容 */
   readOnly?: boolean
   onSelectExperience: (group: ExperienceGroup) => void
+  /** 跳转回 2.0 对话主控制台快速梳理资料 */
+  onGoToConversation?: () => void
 }
 
 export function ExperienceHubPanel({
   session,
   readOnly = false,
-  onSelectExperience
+  onSelectExperience,
+  onGoToConversation
 }: ExperienceHubPanelProps) {
   const [groups, setGroups] = useState<ExperienceGroup[]>([])
   const [activeTab, setActiveTab] = useState<'active' | 'archived'>('active')
@@ -37,7 +40,6 @@ export function ExperienceHubPanel({
   /** 删除被阻断（被简历方案引用）时的模态提示（04j） */
   const [blockedDelete, setBlockedDelete] = useState<{ title: string; message: string } | null>(null)
   const toast = useToast()
-
 
   useEffect(() => {
     let isCancelled = false
@@ -112,8 +114,8 @@ export function ExperienceHubPanel({
       toast.success(`经历分组“${group.name}”已移至归档箱，可在“归档箱”中查看或恢复。`, {
         action: {
           label: '撤销',
-          onClick: () => handleRestoreGroup(group),
-        },
+          onClick: () => handleRestoreGroup(group)
+        }
       })
     } catch (e) {
       setError((e as Error).message)
@@ -157,7 +159,6 @@ export function ExperienceHubPanel({
     }
   }
 
-
   const activeGroups = groups.filter((g) => !g.archived)
   const archivedGroups = groups.filter((g) => g.archived)
   const displayGroups = activeTab === 'active' ? activeGroups : archivedGroups
@@ -173,7 +174,7 @@ export function ExperienceHubPanel({
             </Chip>
           </div>
           <p className="hub-subtitle">
-            整理过往实习经历与项目经历，沉淀可复用的具体工作内容与简历素材。
+            管理实习与项目经历分组，精细调整具体工作内容与简历亮点。
           </p>
         </div>
 
@@ -211,10 +212,24 @@ export function ExperienceHubPanel({
         </div>
       </div>
 
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && (
+        <Alert status="danger" role="alert">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Description>{error}</Alert.Description>
+          </Alert.Content>
+        </Alert>
+      )}
       {toast.ToastPortal}
 
       <div>
+        {loading && displayGroups.length === 0 && (
+          <div className="hub-loading-state" role="status">
+            <Spinner size="sm" aria-hidden="true" />
+            <span>正在载入经历分组…</span>
+          </div>
+        )}
+
         {!loading && displayGroups.length === 0 && (
           activeTab === 'active' ? (
             <EmptyStateCard
@@ -222,10 +237,14 @@ export function ExperienceHubPanel({
               description={
                 readOnly
                   ? '登录后可以创建经历分组，沉淀你的实习或项目经历。'
-                  : '还没有在用经历分组，点击下方按钮或上方“+ 新建经历分组”开始沉淀你的实习或项目经历。'
+                  : '还没有在用经历分组。你可以前往「对话」粘贴已有资料由 Agent 快速梳理，或在此手动新建经历分组。'
               }
               actionLabel={readOnly ? undefined : '新建经历分组'}
+              actionIcon={readOnly ? undefined : <Plus size={16} aria-hidden="true" />}
               onAction={readOnly ? undefined : () => setIsCreateOpen(true)}
+              secondaryActionLabel={!readOnly && onGoToConversation ? '去对话快速梳理' : undefined}
+              secondaryActionIcon={!readOnly && onGoToConversation ? <MessageSquare size={15} aria-hidden="true" /> : undefined}
+              onSecondaryAction={!readOnly ? onGoToConversation : undefined}
               icon={<FilePlus2 size={32} aria-hidden="true" />}
             />
           ) : (
@@ -238,7 +257,6 @@ export function ExperienceHubPanel({
             />
           )
         )}
-
 
         <div className="experience-card-grid" aria-label={activeTab === 'active' ? '在用经历分组列表' : '已归档经历分组列表'}>
           {isTestEnv ? (
@@ -261,10 +279,10 @@ export function ExperienceHubPanel({
                 <motion.div
                   key={group.id}
                   layout
-                  initial={{ opacity: 0, scale: 0.95 }}
+                  initial={{ opacity: 0, scale: 0.96 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.16 } }}
-                  transition={{ duration: 0.2 }}
+                  exit={{ opacity: 0, scale: 0.92, transition: LIST_ITEM_EXIT_TRANSITION }}
+                  transition={LIST_ITEM_TRANSITION}
                   style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
                 >
                   <ExperienceGroupCard
@@ -312,4 +330,3 @@ export function ExperienceHubPanel({
     </div>
   )
 }
-

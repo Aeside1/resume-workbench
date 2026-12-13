@@ -13,6 +13,7 @@ import { motion } from 'framer-motion'
 import { api, type ExperienceGroup, type ResumePlan } from '../api'
 import { isGuestSession, type Session } from '../session'
 import { AppShell, type AppNavItem, type AppShellMode } from './AppShell'
+import { ConfirmDiscardModal } from './ConfirmDiscardModal'
 import { FocusTopbar, type FocusBreadcrumbLevel } from './FocusTopbar'
 import { GuestBanner } from './GuestBanner'
 import { WorkAreaHeader } from './WorkAreaHeader'
@@ -47,6 +48,11 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
   const [activePlan, setActivePlan] = useState<ResumePlan | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [isCanvasDirty, setIsCanvasDirty] = useState(false)
+  const [pendingDiscardPrompt, setPendingDiscardPrompt] = useState<{
+    message: string
+    confirmLabel: string
+    onProceed: () => void
+  } | null>(null)
   const [isModelSettingsOpen, setIsModelSettingsOpen] = useState(false)
   const [modelSettingsRevision, setModelSettingsRevision] = useState(0)
   const [systemModelDefaults, setSystemModelDefaults] = useState<SystemModelDefaultsInfo>({
@@ -108,15 +114,23 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
     updateCanvasDirty(false)
   }
 
-  const handleExitFocus = () => {
-    if (canvasDirtyRef.current) {
-      const confirmed = window.confirm('当前有未保存的工作内容编辑，确定要放弃修改并退出吗？')
-      if (!confirmed) return
-    }
+  const commitExitFocus = useCallback(() => {
     setStage('hub')
     setActiveExperience(null)
     resetZenState()
-  }
+  }, [resetZenState])
+
+  const handleExitFocus = useCallback(() => {
+    if (canvasDirtyRef.current) {
+      setPendingDiscardPrompt({
+        message: '当前有未保存的工作内容编辑，确定要放弃修改并退出吗？',
+        confirmLabel: '放弃修改并退出',
+        onProceed: commitExitFocus
+      })
+      return
+    }
+    commitExitFocus()
+  }, [commitExitFocus])
 
   // 简历方案编辑器同样进入专注场景（ADR 005 §2.5）：内容区页头换面包屑，
   // 让中间那一栏（简历编排主工作面）拿到全部宽度。方案的结构性变更即时落库，
@@ -133,17 +147,25 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
     resetZenState()
   }
 
-  const handleNavClick = useCallback((nextView: View) => {
-    if (canvasDirtyRef.current) {
-      const confirmed = window.confirm('当前有未保存的工作内容编辑，确定要放弃修改并离开吗？')
-      if (!confirmed) return
-    }
+  const commitNavChange = useCallback((nextView: View) => {
     setView(nextView)
     setStage('hub')
     setActiveExperience(null)
     setActivePlan(null)
     resetZenState()
   }, [resetZenState])
+
+  const handleNavClick = useCallback((nextView: View) => {
+    if (canvasDirtyRef.current) {
+      setPendingDiscardPrompt({
+        message: '当前有未保存的工作内容编辑，确定要放弃修改并离开吗？',
+        confirmLabel: '放弃修改并离开',
+        onProceed: () => commitNavChange(nextView)
+      })
+      return
+    }
+    commitNavChange(nextView)
+  }, [commitNavChange])
 
   // FocusCanvasContainer 上报专注展开状态与（就地编辑中的）工作项实时标题
   const handleZenChange = useCallback(({ isOpen, title }: ZenTopbarState) => {
@@ -326,12 +348,13 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
                 session={session}
                 readOnly={isGuest}
                 onSelectExperience={handleSelectExperience}
+                onGoToConversation={isGuest ? undefined : () => handleNavClick('conversation')}
               />
             )
           )}
 
           {view === 'dashboard' && (
-            <>
+            <div className="dashboard-view">
               <div className="page-heading">
                 <div>
                   <p className="eyebrow">个人职业工作台</p>
@@ -339,40 +362,129 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
                 </div>
                 <p className="page-context">{isGuest ? '未登录 · 示例只读' : '查看最近编辑的内容'}</p>
               </div>
-              <Card>
-                <Card.Header>
-                  <Card.Title>继续整理你的职业经历</Card.Title>
-                  <Card.Description>从经历内容开始，沉淀可复用的具体工作内容。</Card.Description>
-                </Card.Header>
-                <Card.Content>
-                  <div className="dashboard-grid">
-                    <Button
-                      variant="secondary"
-                      className="dashboard-entry"
-                      onPress={() => handleNavClick('experiences')}
+
+              <section className="dashboard-section" aria-label="工作台快速入口">
+                <div className="dashboard-section-header">
+                  <h3 className="dashboard-section-title">继续整理你的职业经历</h3>
+                  <p className="dashboard-section-desc">
+                    通过对话快速梳理经历与亮点，在经历内容中精细微调，并在简历方案中按岗位组合输出。
+                  </p>
+                </div>
+
+                <div className="dashboard-grid">
+                  <Card
+                    role="article"
+                    className="dashboard-entry-card dashboard-entry-card--primary"
+                  >
+                    <div
+                      className="dashboard-entry-body"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleNavClick('conversation')}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          handleNavClick('conversation')
+                        }
+                      }}
                     >
-                      <span className="entry-kicker">内容资产</span>
-                      <strong>经历内容</strong>
-                      <span className="entry-copy">创建实习或项目经历，记录工作贡献。</span>
-                      <span className="entry-action">
-                        进入经历内容
-                        <ArrowRight size={14} aria-hidden="true" />
-                      </span>
-                    </Button>
-                    <Button
-                      variant="tertiary"
-                      className="dashboard-entry"
-                      onPress={() => handleNavClick('plans')}
+                      <Card.Header className="dashboard-entry-header">
+                        <div className="dashboard-entry-top">
+                          <span className="dashboard-entry-icon dashboard-entry-icon--primary" aria-hidden="true">
+                            <MessageSquare size={18} />
+                          </span>
+                          <span className="entry-kicker">主控制台</span>
+                        </div>
+                        <Card.Title className="dashboard-entry-title">对话梳理</Card.Title>
+                      </Card.Header>
+                      <Card.Content className="dashboard-entry-content">
+                        <p className="entry-copy">
+                          粘贴已有资料或口述零散经历，由 Agent 协助归纳并提炼简历亮点。
+                        </p>
+                      </Card.Content>
+                      <Card.Footer className="dashboard-entry-footer">
+                        <span className="entry-action">
+                          进入对话
+                          <ArrowRight className="entry-action-arrow" size={14} aria-hidden="true" />
+                        </span>
+                      </Card.Footer>
+                    </div>
+                  </Card>
+
+                  <Card role="article" className="dashboard-entry-card">
+                    <div
+                      className="dashboard-entry-body"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleNavClick('experiences')}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          handleNavClick('experiences')
+                        }
+                      }}
                     >
-                      <span className="entry-kicker">组合输出</span>
-                      <strong>简历方案</strong>
-                      <span className="entry-copy">后续可按目标岗位组合简历亮点。</span>
-                      <span className="entry-action">即将开始</span>
-                    </Button>
-                  </div>
-                </Card.Content>
-              </Card>
-            </>
+                      <Card.Header className="dashboard-entry-header">
+                        <div className="dashboard-entry-top">
+                          <span className="dashboard-entry-icon" aria-hidden="true">
+                            <Briefcase size={18} />
+                          </span>
+                          <span className="entry-kicker">经历资产</span>
+                        </div>
+                        <Card.Title className="dashboard-entry-title">经历内容</Card.Title>
+                      </Card.Header>
+                      <Card.Content className="dashboard-entry-content">
+                        <p className="entry-copy">
+                          管理实习与项目经历分组，精细调整具体工作内容与简历亮点。
+                        </p>
+                      </Card.Content>
+                      <Card.Footer className="dashboard-entry-footer">
+                        <span className="entry-action">
+                          进入经历内容
+                          <ArrowRight className="entry-action-arrow" size={14} aria-hidden="true" />
+                        </span>
+                      </Card.Footer>
+                    </div>
+                  </Card>
+
+                  <Card role="article" className="dashboard-entry-card">
+                    <div
+                      className="dashboard-entry-body"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleNavClick('plans')}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          handleNavClick('plans')
+                        }
+                      }}
+                    >
+                      <Card.Header className="dashboard-entry-header">
+                        <div className="dashboard-entry-top">
+                          <span className="dashboard-entry-icon" aria-hidden="true">
+                            <FileText size={18} />
+                          </span>
+                          <span className="entry-kicker">组合输出</span>
+                        </div>
+                        <Card.Title className="dashboard-entry-title">简历方案</Card.Title>
+                      </Card.Header>
+                      <Card.Content className="dashboard-entry-content">
+                        <p className="entry-copy">
+                          按目标岗位方向挑选简历亮点组合编排，随时预览并导出 Markdown 文稿。
+                        </p>
+                      </Card.Content>
+                      <Card.Footer className="dashboard-entry-footer">
+                        <span className="entry-action">
+                          进入简历方案
+                          <ArrowRight className="entry-action-arrow" size={14} aria-hidden="true" />
+                        </span>
+                      </Card.Footer>
+                    </div>
+                  </Card>
+                </div>
+              </section>
+            </div>
           )}
 
           {view === 'plans' && (
@@ -403,6 +515,17 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
           onSaved={handleModelSettingsSaved}
         />
       )}
+      <ConfirmDiscardModal
+        isOpen={pendingDiscardPrompt !== null}
+        message={pendingDiscardPrompt?.message ?? ''}
+        confirmLabel={pendingDiscardPrompt?.confirmLabel}
+        onClose={() => setPendingDiscardPrompt(null)}
+        onConfirm={() => {
+          const action = pendingDiscardPrompt?.onProceed
+          setPendingDiscardPrompt(null)
+          action?.()
+        }}
+      />
     </ToastProvider>
   )
 }

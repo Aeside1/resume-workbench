@@ -91,7 +91,7 @@ describe('游客工作台（2.0 默认落对话页，其余模块只读示例，
     fireEvent.click(within(topNav()).getByRole('button', { name: '经历内容' }))
     fireEvent.click(await screen.findByText('订单中台重构'))
 
-    fireEvent.click(await screen.findByRole('button', { name: '简历亮点提炼' }))
+    fireEvent.click(await screen.findByRole('button', { name: '简历亮点' }))
 
     expect(await screen.findByText('技术深度版')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '新建简历亮点' })).not.toBeInTheDocument()

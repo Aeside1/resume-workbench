@@ -358,4 +358,64 @@ describe('简历编排主工作面', () => {
 
     expect(onExit).toHaveBeenCalledOnce()
   })
+
+  it('实习经历与项目经历交错时，经历块上移/下移仅在同板块内部交换且单块板块正确禁用上下移', async () => {
+    blocks = [
+      {
+        id: 101,
+        plan_id: 7,
+        experience_group_id: 29,
+        position: 0,
+        show_work_content_titles: true,
+        name: '实习经历 A',
+        type: 'internship',
+        organization: '示例科技',
+        start_date: '2024-03-01',
+        end_date: '2024-08-31',
+        items: []
+      },
+      {
+        id: 102,
+        plan_id: 7,
+        experience_group_id: 30,
+        position: 1,
+        show_work_content_titles: true,
+        name: '唯一项目经历',
+        type: 'project',
+        organization: '开源社区',
+        start_date: null,
+        end_date: null,
+        items: []
+      },
+      {
+        id: 103,
+        plan_id: 7,
+        experience_group_id: 31,
+        position: 2,
+        show_work_content_titles: true,
+        name: '实习经历 B',
+        type: 'internship',
+        organization: '另一科技',
+        start_date: '2025-01-01',
+        end_date: '2025-06-01',
+        items: []
+      }
+    ]
+
+    renderEditor()
+    await screen.findByRole('article', { name: '经历块 唯一项目经历' })
+
+    // 项目经历板块只有 1 块：上移与下移都必须禁用
+    expect(screen.getByRole('button', { name: '上移经历块 唯一项目经历' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '下移经历块 唯一项目经历' })).toBeDisabled()
+
+    // 实习经历板块有 A、B 两块：B 可上移不可下移，点击一次上移直接与同板块的 A 交换
+    expect(screen.getByRole('button', { name: '上移经历块 实习经历 A' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '下移经历块 实习经历 B' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '上移经历块 实习经历 B' }))
+
+    await waitFor(() => {
+      expect(mocked.reorderPlanBlocks).toHaveBeenCalledWith('test-token', 7, [103, 102, 101])
+    })
+  })
 })

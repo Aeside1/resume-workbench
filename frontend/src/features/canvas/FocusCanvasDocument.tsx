@@ -1,8 +1,9 @@
 import { FormEvent, ReactNode, useState } from 'react'
-import { Button, Card } from '@heroui/react'
-import { Plus } from 'lucide-react'
-import { Reorder, useDragControls } from 'framer-motion'
+import { Button, Card, Switch } from '@heroui/react'
+import { FileText, Plus } from 'lucide-react'
+import { motion, Reorder, useDragControls } from 'framer-motion'
 import type { ExperienceGroup, WorkContent } from '../../api'
+import { DISCLOSURE_TRANSITION } from '../motion'
 import { ExperienceOverviewSection } from './ExperienceOverviewSection'
 import { WorkContentBlock, ContentDraft } from './WorkContentBlock'
 import { WorkContentFormFields } from './WorkContentFormFields'
@@ -30,6 +31,8 @@ export type FocusCanvasDocumentProps = {
   /** 游客态只读示例内容 */
   readOnly?: boolean
   contents: WorkContent[]
+  showArchived?: boolean
+  onToggleShowArchived?: (show: boolean) => void
   editingId: number | null
   isCreatingNew: boolean
   onStartEdit: (item: WorkContent) => void
@@ -66,6 +69,8 @@ export function FocusCanvasDocument({
   group,
   readOnly = false,
   contents,
+  showArchived = false,
+  onToggleShowArchived,
   editingId,
   isCreatingNew,
   onStartEdit,
@@ -83,7 +88,6 @@ export function FocusCanvasDocument({
   navigationSlot,
   onUpdateGroup
 }: FocusCanvasDocumentProps) {
-
   const [newDraft, setNewDraft] = useState<ContentDraft>(emptyNewDraft)
 
   const handleCreateSubmit = (e: FormEvent) => {
@@ -112,8 +116,26 @@ export function FocusCanvasDocument({
       <section className="focus-work-contents-section" aria-label="具体工作内容列表">
         <div className="work-contents-header">
           <div className="work-contents-header-title">
+            <FileText size={17} className="section-title-icon" aria-hidden="true" />
             <h3 className="section-title">具体工作内容</h3>
           </div>
+
+          {!readOnly && onToggleShowArchived && (
+            <div className="work-contents-header-controls">
+              <Switch
+                size="sm"
+                isSelected={showArchived}
+                onChange={onToggleShowArchived}
+              >
+                <Switch.Content>
+                  <Switch.Control>
+                    <Switch.Thumb />
+                  </Switch.Control>
+                  显示已归档
+                </Switch.Content>
+              </Switch>
+            </div>
+          )}
         </div>
 
         <div className="work-contents-list">
@@ -147,38 +169,45 @@ export function FocusCanvasDocument({
           </Reorder.Group>
 
           {!readOnly && (isCreatingNew ? (
-            <Card className="creating-new-card" aria-label="新建具体工作内容">
-              <form className="work-content-edit-form" onSubmit={handleCreateSubmit}>
-                <div className="edit-form-header">
-                  <span className="edit-form-kicker">
-                    <Plus size={14} aria-hidden="true" />
-                    新建具体工作内容
-                  </span>
-                </div>
+            <motion.div
+              key="creating-new-card"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={DISCLOSURE_TRANSITION}
+            >
+              <Card className="work-content-card creating-new-card" aria-label="新建具体工作内容">
+                <form className="work-content-edit-form" onSubmit={handleCreateSubmit}>
+                  <div className="edit-form-header">
+                    <span className="edit-form-kicker">
+                      <Plus size={14} aria-hidden="true" />
+                      新建具体工作内容
+                    </span>
+                  </div>
 
-                <WorkContentFormFields
-                  prefixId="new-wc"
-                  draft={newDraft}
-                  onChange={setNewDraft}
-                />
+                  <WorkContentFormFields
+                    prefixId="new-wc"
+                    draft={newDraft}
+                    onChange={setNewDraft}
+                  />
 
-                <div className="edit-form-actions">
-                  <Button
-                    type="submit"
-                    variant="primary"
-                  >
-                    添加工作内容
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onPress={handleCancelNew}
-                  >
-                    取消
-                  </Button>
-                </div>
-              </form>
-            </Card>
+                  <div className="edit-form-actions">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                    >
+                      添加工作内容
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onPress={handleCancelNew}
+                    >
+                      取消
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+            </motion.div>
           ) : (
             <Button
               variant="ghost"
@@ -240,7 +269,7 @@ function FocusWorkContentItem({
       dragListener={false}
       dragControls={dragControls}
       style={{ listStyle: 'none', position: 'relative' }}
-      whileDrag={{ scale: 1.01, zIndex: 10, boxShadow: '0 12px 24px -4px rgba(0,0,0,0.12)' }}
+      whileDrag={{ scale: 1.01, zIndex: 10, boxShadow: 'var(--overlay-shadow)' }}
     >
       <WorkContentBlock
         item={item}
@@ -255,7 +284,7 @@ function FocusWorkContentItem({
           onSaveStatusChange ? (status) => onSaveStatusChange(item.id, status) : undefined
         }
         onDelete={() => onDeleteContent(item)}
-        onArchive={() => onArchiveContent?.(item)}
+        onArchive={onArchiveContent ? () => onArchiveContent(item) : undefined}
         onOpenDrawer={() => onOpenDrawer?.(item)}
         onOpenZenMode={() => onOpenZenMode?.(item)}
         onDragHandlePointerDown={(e) => {
@@ -270,4 +299,3 @@ function FocusWorkContentItem({
     </Reorder.Item>
   )
 }
-

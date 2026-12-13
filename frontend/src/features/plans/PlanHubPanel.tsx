@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Chip, Tabs } from '@heroui/react'
+import { Alert, Button, Chip, Spinner, Tabs } from '@heroui/react'
 import { Archive, FilePlus2, Plus } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { api, type ResumePlan } from '../../api'
 import type { Session } from '../../session'
 import { useToast } from '../../components/ui/Toast'
 import { EmptyStateCard } from '../hub/EmptyStateCard'
+import { LIST_ITEM_EXIT_TRANSITION, LIST_ITEM_TRANSITION } from '../motion'
 import { ConfirmDeletePlanModal } from './ConfirmDeletePlanModal'
 import { PlanCard } from './PlanCard'
 import { PlanFormModal, type PlanDraft } from './PlanFormModal'
+
+const isTestEnv = import.meta.env.MODE === 'test'
 
 export type PlanHubPanelProps = {
   session: Session
@@ -16,7 +19,7 @@ export type PlanHubPanelProps = {
 }
 
 /**
- * 简历方案列表页（左侧栏「简历方案」入口）。
+ * 简历方案列表页（顶栏「简历方案」入口）。
  * 一张卡片 = 一个岗位方向的一版简历；归档沿用经历资产页的两段式（归档箱 → 恢复 / 彻底删除）。
  */
 export function PlanHubPanel({ session, onSelectPlan }: PlanHubPanelProps) {
@@ -186,11 +189,21 @@ export function PlanHubPanel({ session, onSelectPlan }: PlanHubPanelProps) {
       </div>
 
       {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
+        <Alert status="danger" role="alert">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Description>{error}</Alert.Description>
+          </Alert.Content>
+        </Alert>
       )}
       {toast.ToastPortal}
+
+      {loading && displayPlans.length === 0 && (
+        <div className="hub-loading-state" role="status">
+          <Spinner size="sm" aria-hidden="true" />
+          <span>正在载入简历方案…</span>
+        </div>
+      )}
 
       {!loading && displayPlans.length === 0 && (
         activeTab === 'active' ? (
@@ -198,6 +211,7 @@ export function PlanHubPanel({ session, onSelectPlan }: PlanHubPanelProps) {
             title="开始准备一份简历"
             description="还没有在用简历方案。新建一份方案，把经历资产里的简历亮点组合成面向某个岗位的简历。"
             actionLabel="新建简历方案"
+            actionIcon={<Plus size={16} aria-hidden="true" />}
             onAction={() => setIsCreateOpen(true)}
             icon={<FilePlus2 size={32} aria-hidden="true" />}
           />
@@ -213,20 +227,47 @@ export function PlanHubPanel({ session, onSelectPlan }: PlanHubPanelProps) {
       )}
 
       <div className="plan-card-grid" aria-label={activeTab === 'active' ? '在用简历方案列表' : '已归档简历方案列表'}>
-        {displayPlans.map((plan) => (
-          <motion.div key={plan.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ display: 'flex' }}>
-            <PlanCard
-              plan={plan}
-              blockCount={blockCounts[plan.id] ?? 0}
-              onSelect={onSelectPlan}
-              onEdit={setPlanToEdit}
-              onFork={handleFork}
-              onArchive={handleArchive}
-              onRestore={handleRestore}
-              onDelete={setPlanToDelete}
-            />
-          </motion.div>
-        ))}
+        {isTestEnv ? (
+          displayPlans.map((plan) => (
+            <div key={plan.id} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <PlanCard
+                plan={plan}
+                blockCount={blockCounts[plan.id] ?? 0}
+                onSelect={onSelectPlan}
+                onEdit={setPlanToEdit}
+                onFork={handleFork}
+                onArchive={handleArchive}
+                onRestore={handleRestore}
+                onDelete={setPlanToDelete}
+              />
+            </div>
+          ))
+        ) : (
+          <AnimatePresence mode="popLayout" initial={false}>
+            {displayPlans.map((plan) => (
+              <motion.div
+                key={plan.id}
+                layout
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.92, transition: LIST_ITEM_EXIT_TRANSITION }}
+                transition={LIST_ITEM_TRANSITION}
+                style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+              >
+                <PlanCard
+                  plan={plan}
+                  blockCount={blockCounts[plan.id] ?? 0}
+                  onSelect={onSelectPlan}
+                  onEdit={setPlanToEdit}
+                  onFork={handleFork}
+                  onArchive={handleArchive}
+                  onRestore={handleRestore}
+                  onDelete={setPlanToDelete}
+                />
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        )}
       </div>
 
       <PlanFormModal isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} onSubmit={handleCreate} />

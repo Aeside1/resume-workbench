@@ -10,6 +10,15 @@
    所以这里用窗口媒体查询而不是容器查询。
    ========================================================================== */
 
+/* 配合 HeroUI Modal scroll="inside" 的稳健栅格滚动体：
+   避免 flex-direction: column 下子项因 flex-shrink 被压缩重叠 */
+.modal-scroll-body {
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 16px;
+}
+
 .create-experience-form {
   display: flex;
   flex-direction: column;

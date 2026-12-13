@@ -337,6 +337,7 @@
 .cc-card-path-trigger {
   flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
   display: flex;
   justify-content: flex-end;
   border-radius: 6px;
@@ -1252,7 +1253,15 @@
     gap: 6px;
   }
 
+  .cc-card-path-trigger {
+    width: 100%;
+    max-width: 100%;
+    flex-basis: auto;
+    justify-content: flex-start;
+  }
+
   .cc-card-path {
+    width: 100%;
     justify-content: flex-start;
     margin-left: 0;
     text-align: left;

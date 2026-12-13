@@ -63,22 +63,35 @@
 .plan-card-top-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .plan-card-name {
   margin: 0;
-  font-size: 1.05rem;
-  font-weight: 600;
+  flex: 1;
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
   color: var(--foreground);
-  overflow-wrap: anywhere;
+  line-height: 1.38;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plan-card:hover .plan-card-name {
+  color: var(--accent);
 }
 
 .plan-card-purpose {
   margin: 0;
   font-size: 0.875rem;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .plan-card-content {
@@ -134,8 +147,20 @@
     padding: 16px;
   }
 
+  .plan-card-top-row {
+    flex-wrap: wrap;
+  }
+
   .plan-card-name {
-    font-size: 1rem;
+    flex-basis: 100%;
+    font-size: 1.05rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .plan-card-purpose {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .plan-card-footer {

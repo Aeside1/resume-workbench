@@ -1,4 +1,4 @@
-import { Button, Card } from '@heroui/react'
+import { Button, Card, Tooltip } from '@heroui/react'
 import { ListTree, Plus } from 'lucide-react'
 import type { ExperienceGroup, WorkContent } from '../../api'
 
@@ -53,28 +53,30 @@ export function OutlineNavigator({
                 const itemKey = `work-content-${item.id}`
                 const isActive = activeKey === itemKey
                 return (
-                  <Button
-                    key={item.id}
-                    size="sm"
-                    variant="ghost"
-                    fullWidth
-                    className={`outline-nav-item outline-nav-item--child${isActive ? ' active' : ''}${item.archived ? ' archived' : ''}`}
-                    aria-current={isActive ? 'location' : undefined}
-                    onPress={() => onNavigate(itemKey)}
-                  >
-                    <span className="outline-bullet outline-bullet--child" aria-hidden="true" />
-                    <span className="outline-item-text">
-                      <span className="outline-item-num">{index + 1}.</span> {item.title}
-                    </span>
-                  </Button>
+                  <Tooltip key={item.id} delay={400}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      fullWidth
+                      className={`outline-nav-item outline-nav-item--child${isActive ? ' active' : ''}${item.archived ? ' archived' : ''}`}
+                      aria-current={isActive ? 'location' : undefined}
+                      onPress={() => onNavigate(itemKey)}
+                    >
+                      <span className="outline-bullet outline-bullet--child" aria-hidden="true" />
+                      <span className="outline-item-text">
+                        <span className="outline-item-num">{index + 1}.</span> {item.title}
+                      </span>
+                    </Button>
+                    <Tooltip.Content>{item.title}</Tooltip.Content>
+                  </Tooltip>
                 )
               })}
             </div>
           </div>
         </nav>
 
-        <div className="outline-action-section">
-          {onAddNew && (
+        {onAddNew && (
+          <div className="outline-action-section">
             <Button
               size="sm"
               variant="outline"
@@ -84,8 +86,8 @@ export function OutlineNavigator({
               <Plus size={14} aria-hidden="true" />
               新增工作内容
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </Card>
     </aside>
   )

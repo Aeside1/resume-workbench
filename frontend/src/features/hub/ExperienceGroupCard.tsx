@@ -1,6 +1,5 @@
-import { MouseEvent } from 'react'
 import { Button, Card, Chip } from '@heroui/react'
-import { Archive, Calendar, Pencil, RotateCcw, Trash2 } from 'lucide-react'
+import { Archive, Building2, Calendar, FolderKanban, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import type { ExperienceGroup } from '../../api'
 
 export type ExperienceGroupCardProps = {
@@ -25,6 +24,7 @@ export function ExperienceGroupCard({
 }: ExperienceGroupCardProps) {
   const isArchived = group.archived
   const isProject = group.type === 'project'
+  const GroupTypeIcon = isProject ? FolderKanban : Building2
   const dateText = group.start_date || group.end_date
     ? `${group.start_date || '至今'} — ${group.end_date || '至今'}`
     : '未设置起止时间'
@@ -51,29 +51,38 @@ export function ExperienceGroupCard({
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
             handleBodyClick()
           }
         }}
       >
         <Card.Header className="group-card-header">
           <div className="group-card-title-group">
-            <div className="group-card-top-row">
-              <h3 className="group-card-name" title={group.name}>{group.name}</h3>
-              <div className="group-card-badges">
-                <Chip
-                  size="sm"
-                  className={isProject ? 'chip-project' : 'chip-type-internship'}
-                >
-                  <Chip.Label>{isProject ? '项目经历' : '实习经历'}</Chip.Label>
+            <div className="group-card-badges">
+              <Chip
+                size="md"
+                className={`group-card-type-chip ${isProject ? 'chip-project' : 'chip-type-internship'}`}
+              >
+                <GroupTypeIcon size={14} className="group-card-type-icon" aria-hidden="true" />
+                <Chip.Label>{isProject ? '项目经历' : '实习经历'}</Chip.Label>
+              </Chip>
+              {isArchived && (
+                <Chip size="md" className="chip-archived">
+                  <Chip.Label>已归档</Chip.Label>
                 </Chip>
-                {isArchived && (
-                  <Chip size="sm" className="chip-archived">
-                    <Chip.Label>已归档</Chip.Label>
-                  </Chip>
-                )}
-              </div>
+              )}
             </div>
-            <p className="group-card-org" title={group.organization || ''}>{group.organization || '未填写归属'}</p>
+
+            <h3 className="group-card-name" title={group.name}>
+              {group.name}
+            </h3>
+
+            <div className="group-card-org-row">
+              <GroupTypeIcon size={15} aria-hidden="true" className="group-card-org-icon" />
+              <p className="group-card-org" title={group.organization || undefined}>
+                {group.organization || '未填写归属'}
+              </p>
+            </div>
           </div>
         </Card.Header>
 
@@ -83,59 +92,61 @@ export function ExperienceGroupCard({
             <span>{dateText}</span>
           </div>
 
-          <p className="group-card-description" title={group.description || ''}>
+          <p className="group-card-description" title={group.description || undefined}>
             {group.description || '还没有整体说明。'}
           </p>
         </Card.Content>
       </div>
 
-      <Card.Footer className="group-card-footer">
-        <div className="group-card-actions">
-          {!readOnly && (isArchived ? (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                aria-label="恢复经历分组"
-                onPress={handleRestore}
-              >
-                <RotateCcw size={14} aria-hidden="true" />
-                恢复经历分组
-              </Button>
-              <Button
-                size="sm"
-                variant="danger"
-                aria-label="彻底删除经历分组"
-                onPress={handleDelete}
-              >
-                <Trash2 size={14} aria-hidden="true" />
-                彻底删除
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label="编辑经历分组"
-                onPress={handleEdit}
-              >
-                <Pencil size={14} aria-hidden="true" />
-                编辑
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label="归档经历分组"
-                onPress={handleArchive}
-              >
-                <Archive size={14} aria-hidden="true" />
-                归档经历分组
-              </Button>
-            </>
-          ))}
-        </div>
-      </Card.Footer>
+      {!readOnly && (
+        <Card.Footer className="group-card-footer">
+          <div className="group-card-actions">
+            {isArchived ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label="恢复经历分组"
+                  onPress={handleRestore}
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                  恢复经历分组
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  aria-label="彻底删除经历分组"
+                  onPress={handleDelete}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  彻底删除
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="编辑经历分组"
+                  onPress={handleEdit}
+                >
+                  <Pencil size={14} aria-hidden="true" />
+                  编辑
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="归档经历分组"
+                  onPress={handleArchive}
+                >
+                  <Archive size={14} aria-hidden="true" />
+                  归档经历分组
+                </Button>
+              </>
+            )}
+          </div>
+        </Card.Footer>
+      )}
     </Card>
   )
 }

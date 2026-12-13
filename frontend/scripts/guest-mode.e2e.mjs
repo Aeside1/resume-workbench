@@ -178,7 +178,7 @@ try {
   await page.screenshot({ path: path.join(artifacts, '04-guest-canvas.png'), fullPage: true })
 
   // 5. 抽屉可查看简历亮点，但没有新建 / 编辑 / 复制 / 删除
-  await clickByText('简历亮点提炼')
+  await clickByText('简历亮点')
   await page.waitForSelector('[aria-label="简历亮点提炼抽屉"]')
   await waitForText('技术深度版')
   for (const label of ['新建简历亮点', '编辑 技术深度版', '复制 技术深度版', '删除 技术深度版']) {

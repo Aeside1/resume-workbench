@@ -39,17 +39,33 @@
 }
 
 .plan-history-panel {
-  flex: 0 0 300px;
-  width: 300px;
+  flex-shrink: 0;
   position: sticky;
   top: 16px;
   max-height: calc(100vh - 140px);
   max-height: calc(100dvh - 140px);
-  overflow-y: auto;
-  padding: 14px;
+  overflow: hidden;
   border: 1px solid var(--separator);
   border-radius: 12px;
   background: var(--surface);
+}
+
+.plan-history-inner {
+  width: 300px;
+  max-height: calc(100vh - 140px);
+  max-height: calc(100dvh - 140px);
+  overflow-y: auto;
+  padding: 14px;
+  box-sizing: border-box;
+}
+
+.plan-history-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 0.82rem;
+  color: var(--muted);
 }
 
 /* --------------------------------------------------------------------------
@@ -74,10 +90,19 @@
     display: flex;
     flex-direction: column;
     gap: 0;
-    padding: 16px;
     border-radius: 0;
     border-right: none;
     box-shadow: var(--overlay-shadow);
+  }
+
+  .plan-history-inner {
+    width: 100%;
+    max-height: none;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
   }
 
   .plan-history-list {
@@ -164,13 +189,24 @@
   gap: 12px;
 }
 
+.plan-editor-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.plan-editor-section-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
 .plan-editor-section-title {
   margin: 0;
   font-size: 0.95rem;
   font-weight: 600;
   color: var(--foreground);
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--border);
 }
 
 .plan-editor-section-empty {
@@ -193,6 +229,17 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+.plan-block-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.plan-block-type-icon {
+  color: var(--muted);
+  flex-shrink: 0;
 }
 
 .plan-block-name {
@@ -247,14 +294,29 @@
   border: 1px solid var(--separator);
   border-radius: 10px;
   background: var(--surface-secondary);
-  cursor: grab;
   flex-wrap: wrap;
+  position: relative;
 }
 
 .plan-item-drag {
   display: inline-flex;
-  margin-top: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
   color: var(--muted);
+  cursor: grab;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.plan-item-drag:hover {
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.plan-item-drag:active {
+  cursor: grabbing;
 }
 
 .plan-item-main {
@@ -264,6 +326,18 @@
   flex: 1 1 auto;
   /* 条目正文低于这个宽度就没法读，宁可让操作排换到下一行 */
   min-width: min(180px, 100%);
+}
+
+.plan-item-label-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.plan-item-label-icon {
+  color: var(--accent);
+  flex-shrink: 0;
 }
 
 /* 条目名 = 具体工作内容标题 · 简历亮点名称（04g），允许换行 */
@@ -296,13 +370,11 @@
 
 .plan-picker-list {
   list-style: none;
-  margin: 12px 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 52vh;
-  overflow-y: auto;
 }
 
 .plan-picker-row {
@@ -336,11 +408,22 @@
   color: var(--foreground);
 }
 
+.plan-picker-type-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
 .plan-picker-row-subtitle,
 .plan-picker-context {
   margin: 0;
   font-size: 0.8rem;
   color: var(--muted);
+}
+
+.plan-picker-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .plan-picker-empty {
@@ -349,9 +432,72 @@
 }
 
 .plan-highlight-options {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 8px;
+}
+
+.plan-highlight-option-btn {
+  height: auto;
+  min-height: 54px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 5px;
+  text-align: left;
+  white-space: normal;
+}
+
+.plan-highlight-option-btn.is-selected {
+  border: 1px solid var(--accent);
+}
+
+.plan-highlight-option-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.plan-highlight-option-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--foreground);
+  min-width: 0;
+}
+
+.plan-highlight-sparkle {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.plan-highlight-option-status {
+  color: var(--accent);
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.plan-highlight-option-preview {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  font-weight: 400;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.plan-highlight-tooltip {
+  max-width: 340px;
+  line-height: 1.5;
 }
 
 /* 文稿预览 */
@@ -385,10 +531,17 @@
     flex-wrap: wrap;
     margin-left: auto;
   }
+}
 
+/* 选择器弹窗通过 Portal 挂在 body 下，必须走窗口级媒体查询（ADR 010 §2.3） */
+@media (max-width: 640px) {
   .plan-picker-row {
     flex-wrap: wrap;
     row-gap: 10px;
+  }
+
+  .plan-highlight-options {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

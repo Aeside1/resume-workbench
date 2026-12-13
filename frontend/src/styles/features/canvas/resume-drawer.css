@@ -77,6 +77,19 @@
   min-width: 0;
 }
 
+.drawer-target-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.drawer-target-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
 .drawer-target-title {
   margin: 0;
   font-size: 18px;
@@ -124,6 +137,16 @@
 
 .add-version-icon {
   flex-shrink: 0;
+}
+
+.resume-drawer-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 36px 16px;
+  color: var(--muted);
+  font-size: 13.5px;
 }
 
 /* 空态 */
@@ -186,6 +209,19 @@
 .resume-version-card--editing {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
+}
+
+.version-label-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.version-sparkle-icon {
+  color: var(--accent);
+  flex-shrink: 0;
 }
 
 .version-label-display {

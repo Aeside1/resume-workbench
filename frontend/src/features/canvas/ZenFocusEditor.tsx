@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { Card, ScrollShadow, Surface } from '@heroui/react'
-import { FileText, PanelRight, PanelRightClose } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { EASE_OUT_SMOOTH, INSTANT_TRANSITION } from '../motion'
 import { usePrefersReducedMotion } from '../usePrefersReducedMotion'
@@ -236,7 +236,7 @@ export function ZenFocusEditor({
               <Card variant="secondary" className="zen-companion-card">
                 <Card.Header className="zen-companion-header">
                   <Card.Title className="zen-companion-heading">
-                    <FileText className="zen-companion-icon" size={15} aria-hidden="true" />
+                    <Sparkles className="zen-companion-icon" size={15} aria-hidden="true" />
                     简历亮点提炼
                   </Card.Title>
                 </Card.Header>

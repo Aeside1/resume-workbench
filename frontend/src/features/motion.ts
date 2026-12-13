@@ -52,3 +52,10 @@ export const CARD_SWITCH_TRANSITION: Transition = { duration: 0.18, ease: EASE_O
  * 浮层菜单（+ 收纳菜单、@ 经历选择、/ 快捷任务、模型选择器）与遮罩的轻盈弹出过渡。
  */
 export const POPOVER_TRANSITION: Transition = { duration: 0.15, ease: EASE_OUT_SMOOTH }
+
+/**
+ * 列表卡片增删与归档切换共用过渡（经历分组列表、简历方案列表、简历亮点列表）：
+ * 统一走全站缓出曲线，受根级 `<MotionConfig reducedMotion="user">` 托管。
+ */
+export const LIST_ITEM_TRANSITION: Transition = { duration: 0.18, ease: EASE_OUT_SMOOTH }
+export const LIST_ITEM_EXIT_TRANSITION: Transition = { duration: 0.15, ease: EASE_OUT_SMOOTH }

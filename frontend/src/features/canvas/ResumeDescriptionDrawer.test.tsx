@@ -175,11 +175,19 @@ describe('简历亮点提炼抽屉（服务端独立记录）', () => {
     expect(screen.queryByText('已复制')).not.toBeInTheDocument()
   })
 
-  it('删除亮点调用接口移除卡片，并可通过 Toast 撤销恢复', async () => {
+  it('删除亮点采用行内二次确认，确认后调用接口移除卡片，并可通过 Toast 撤销恢复', async () => {
     renderDrawer()
     await screen.findByRole('heading', { level: 3, name: '业务成效版' })
 
+    // 首次点击展开行内二次确认，点取消不执行删除
     fireEvent.click(screen.getByRole('button', { name: '删除 业务成效版' }))
+    expect(mocked.deleteResumeHighlight).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '取消删除 业务成效版' }))
+    expect(screen.getByRole('heading', { level: 3, name: '业务成效版' })).toBeInTheDocument()
+
+    // 再次点击并确认删除
+    fireEvent.click(screen.getByRole('button', { name: '删除 业务成效版' }))
+    fireEvent.click(screen.getByRole('button', { name: '确认删除 业务成效版' }))
 
     await waitFor(() => {
       expect(mocked.deleteResumeHighlight).toHaveBeenCalledWith('test-token', 2)

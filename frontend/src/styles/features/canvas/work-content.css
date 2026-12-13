@@ -26,7 +26,20 @@
 .work-contents-header-title {
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+.section-title-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.work-contents-header-controls {
+  display: inline-flex;
+  align-items: center;
   gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .section-title {
@@ -42,16 +55,18 @@
   gap: 20px;
 }
 
-/* Work Content Card */
+/* Work Content Card（外观由 HeroUI Card 承载，此处仅设内边距与状态描边） */
 .work-content-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--surface-shadow);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
   overflow: hidden;
   padding: 0;
   gap: 0;
+}
+
+.work-content-card-inner {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
 }
 
 .work-content-card:hover {
@@ -70,7 +85,7 @@
 }
 
 .work-content-card.editing,
-.work-content-card.creating-new-card {
+.creating-new-card {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }

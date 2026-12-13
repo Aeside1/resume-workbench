@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Alert } from '@heroui/react'
 import { motion } from 'framer-motion'
 import { api, isReferenceBlocked, type ExperienceGroup, type WorkContent } from '../../api'
 import type { Session } from '../../session'
 import { useToast } from '../../components/ui/Toast'
+import { ConfirmDiscardModal } from '../ConfirmDiscardModal'
 import { OutlineNavigator } from './OutlineNavigator'
 import { FocusCanvasDocument } from './FocusCanvasDocument'
 import { ResumeDescriptionDrawer } from './ResumeDescriptionDrawer'
@@ -54,6 +56,7 @@ export function FocusCanvasContainer({
   const [activeDrawerWorkContentId, setActiveDrawerWorkContentId] = useState<number | null>(null)
   const [zenModeWorkContentId, setZenModeWorkContentId] = useState<number | null>(null)
   const [isCreatingNew, setIsCreatingNew] = useState(false)
+  const [isDiscardForCreateOpen, setIsDiscardForCreateOpen] = useState(false)
   const [activeNavId, setActiveNavId] = useState<string>('section-overview')
   const [showArchived, setShowArchived] = useState(false)
   const [error, setError] = useState('')
@@ -296,17 +299,23 @@ export function FocusCanvasContainer({
         ? await api.restoreWorkContent(session.token, item.id)
         : await api.archiveWorkContent(session.token, item.id)
 
-      setContents((items) =>
-        items.map((it) => (it.id === updated.id ? updated : it))
-      )
+      if (updated.archived && !showArchived) {
+        setContents((items) => items.filter((it) => it.id !== updated.id))
+      } else {
+        const refreshed = await api.workContents(session.token, currentGroup.id, showArchived)
+        setContents(refreshed)
+      }
+      if (editingContentId === item.id && updated.archived) {
+        setEditingContentId(null)
+      }
       if (activeDrawerWorkContentId === item.id && updated.archived && !showArchived) {
         setActiveDrawerWorkContentId(null)
       }
       toast.success(`已${updated.archived ? '归档' : '恢复'}工作内容：“${updated.title}”`, {
         action: {
           label: '撤销',
-          onClick: () => handleArchiveContent(updated),
-        },
+          onClick: () => void handleArchiveContent(updated)
+        }
       })
     } catch (e) {
       setError((e as Error).message)
@@ -424,6 +433,15 @@ export function FocusCanvasContainer({
     onZenChange?.({ isOpen: false, title: '' })
   }, [zenWorkContent, onZenChange])
 
+  const startCreatingNewAndScroll = useCallback(() => {
+    setEditingContentId(null)
+    setIsCreatingNew(true)
+    setTimeout(() => {
+      const el = document.querySelector('.creating-new-card')
+      el?.scrollIntoView({ behavior: 'smooth' })
+    }, 50)
+  }, [])
+
   /** 大纲的单一实例：宽屏放右侧伴随栏，窄屏（isCompactCanvas）插到正文中间 */
   const outlineNavigator = (
     <OutlineNavigator
@@ -436,15 +454,10 @@ export function FocusCanvasContainer({
           ? undefined
           : () => {
               if (editingContentId !== null) {
-                const confirmed = window.confirm('当前正在编辑工作内容，确定放弃未保存修改并新建吗？')
-                if (!confirmed) return
+                setIsDiscardForCreateOpen(true)
+                return
               }
-              setEditingContentId(null)
-              setIsCreatingNew(true)
-              setTimeout(() => {
-                const el = document.querySelector('.creating-new-card')
-                el?.scrollIntoView({ behavior: 'smooth' })
-              }, 50)
+              startCreatingNewAndScroll()
             }
       }
     />
@@ -494,12 +507,21 @@ export function FocusCanvasContainer({
         >
           <div className="focus-canvas-layout">
           <main className="focus-canvas-main-col">
-            {error && <p className="error" role="alert">{error}</p>}
+            {error && (
+              <Alert status="danger" role="alert">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Description>{error}</Alert.Description>
+                </Alert.Content>
+              </Alert>
+            )}
 
             <FocusCanvasDocument
               group={currentGroup}
               contents={contents}
               readOnly={readOnly}
+              showArchived={showArchived}
+              onToggleShowArchived={readOnly ? undefined : setShowArchived}
               editingId={editingContentId}
               isCreatingNew={isCreatingNew}
               onStartEdit={handleStartEdit}
@@ -542,6 +564,17 @@ export function FocusCanvasContainer({
         title={blockedDelete?.title}
         message={blockedDelete?.message ?? ''}
         onClose={() => setBlockedDelete(null)}
+      />
+
+      <ConfirmDiscardModal
+        isOpen={isDiscardForCreateOpen}
+        message="当前正在编辑工作内容，确定放弃未保存修改并新建吗？"
+        confirmLabel="放弃修改并新建"
+        onClose={() => setIsDiscardForCreateOpen(false)}
+        onConfirm={() => {
+          setIsDiscardForCreateOpen(false)
+          startCreatingNewAndScroll()
+        }}
       />
     </div>
   )

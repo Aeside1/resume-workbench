@@ -3,8 +3,11 @@
 
    `WorkbenchShell` 的内容区：页面标题区 + 概览入口栅格。
    只放布局（grid / flex / 间距 / 定位），色值读 HeroUI 语义变量；
-   卡片与按钮外观由 HeroUI 承载。
-   （原 `styles/legacy.css` 的 legacy 层已按 ITCSS 归位，见 issue 15。）
+   卡片外观由 HeroUI Card 承载，避免「大卡片套按钮」的臃肿嵌套。
+
+   宽度分界（全站统一 640 / 1024 / 1280，ADR 010）：
+   - 内容区 < 1024（@container content）：页头纵向堆叠、三列入口改为自适应折行；
+   - 内容区 < 640（@container content）：收紧间距并切为单列。
    ========================================================================== */
 
 .workbench-view-container {
@@ -15,26 +18,38 @@
   min-height: 0;
 }
 
+.dashboard-view {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  container-type: inline-size;
+  container-name: content;
+}
+
 .eyebrow {
-  margin: 0 0 2px;
+  margin: 0 0 4px;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.12em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
 }
 
 .page-heading {
   display: flex;
-  align-items: end;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
 }
 
 .workbench-title {
   margin: 0;
-  font-size: 30px;
-  letter-spacing: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
   /* 登录邮箱等超长无空格文本不得撑破栅格 */
   overflow-wrap: anywhere;
 }
@@ -42,54 +57,183 @@
 .page-context {
   margin: 0 0 2px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13.5px;
   text-align: right;
+  flex-shrink: 0;
 }
 
-/* 工作台概览入口 */
+/* 工作台概览入口区 */
 
-.dashboard-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.dashboard-section {
+  display: flex;
+  flex-direction: column;
   gap: 16px;
-  margin-top: 12px;
 }
 
-.dashboard-entry {
-  display: grid;
-  justify-items: start;
-  gap: 6px;
-  min-height: 170px;
-  padding: 20px;
-  text-align: left;
+.dashboard-section-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.dashboard-entry strong {
-  font-size: 20px;
+.dashboard-section-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--foreground);
 }
 
-.entry-copy {
+.dashboard-section-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
   color: var(--muted);
 }
 
-.entry-kicker,
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.dashboard-entry-card {
+  position: relative;
+  padding: 0;
+  gap: 0;
+  height: 100%;
+  overflow: hidden;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dashboard-entry-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-secondary);
+}
+
+.dashboard-entry-card--primary {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+}
+
+.dashboard-entry-card--primary:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.dashboard-entry-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 208px;
+  padding: 20px;
+  cursor: pointer;
+  outline: none;
+}
+
+.dashboard-entry-body:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: inherit;
+}
+
+.dashboard-entry-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+}
+
+.dashboard-entry-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.dashboard-entry-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--surface-secondary);
+  color: var(--foreground);
+  flex-shrink: 0;
+}
+
+.dashboard-entry-icon--primary {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.dashboard-entry-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--foreground);
+  line-height: 1.35;
+}
+
+.dashboard-entry-card:hover .dashboard-entry-title {
+  color: var(--accent);
+}
+
+.dashboard-entry-content {
+  padding: 10px 0 18px;
+  flex: 1;
+}
+
+.entry-copy {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted);
+  white-space: normal;
+}
+
+.dashboard-entry-footer {
+  padding: 14px 0 0;
+  border-top: 1px solid var(--separator);
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.entry-kicker {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dashboard-entry-card--primary .entry-kicker {
+  color: var(--accent);
+}
+
 .entry-action {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.entry-action {
-  margin-top: auto;
+.entry-action-arrow {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@media (max-width: 720px) {
+.dashboard-entry-card:hover .entry-action-arrow {
+  transform: translateX(3px);
+}
+
+@container content (max-width: 1024px) {
   .page-heading {
     align-items: flex-start;
     flex-direction: column;
+    gap: 8px;
+    padding-bottom: 16px;
   }
 
   .page-context {
@@ -97,12 +241,27 @@
   }
 
   .workbench-title {
-    font-size: 26px;
+    font-size: 22px;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+    gap: 16px;
   }
 }
 
-@media (max-width: 520px) {
+@container content (max-width: 640px) {
+  .dashboard-view {
+    gap: 18px;
+  }
+
   .dashboard-grid {
     grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .dashboard-entry-body {
+    min-height: 0;
+    padding: 16px;
   }
 }

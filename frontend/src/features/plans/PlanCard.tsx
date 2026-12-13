@@ -33,6 +33,7 @@ export function PlanCard({ plan, blockCount = 0, onSelect, onEdit, onFork, onArc
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
             handleBodyClick()
           }
         }}
@@ -43,13 +44,15 @@ export function PlanCard({ plan, blockCount = 0, onSelect, onEdit, onFork, onArc
               <h3 className="plan-card-name" title={plan.name}>
                 {plan.name}
               </h3>
+
               {isArchived && (
-                <Chip size="sm">
+                <Chip size="sm" className="chip-archived">
                   <Chip.Label>已归档</Chip.Label>
                 </Chip>
               )}
             </div>
-            <p className="plan-card-purpose" title={plan.purpose || ''}>
+
+            <p className="plan-card-purpose" title={plan.purpose || undefined}>
               {plan.purpose || '未填写简历用途'}
             </p>
           </div>
