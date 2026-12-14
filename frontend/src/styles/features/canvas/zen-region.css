@@ -2,7 +2,7 @@
    Zen 专注写作区（具体经历内容的专属沉浸空间）
 
    不再叠放次级顶栏与面包屑，直接占满全局顶栏以下剩余高度：
-   - 区域底由 HeroUI Surface 承载，滚动由 ScrollShadow 承载，右侧简历亮点栏由 Card 承载；
+   - 区域底由 HeroUI Surface 承载，滚动由 ScrollShadow 承载，右侧简历亮点栏采用与对话历史侧栏同源的通高贴边一体式布局；
    - 桌面端右侧折叠把手复用全局 SidebarCollapseRail（styles/components/sidebar-rail.css）；
    - <= 1024px 窄屏/平板复用 HeroUI Drawer（ResumeDescriptionDrawer），不挤压主写作区；
    - 色值一律读 HeroUI 语义变量，全面适配浅/深色模式。
@@ -155,39 +155,45 @@
   resize: none;
 }
 
-/* 4. 桌面端右侧简历亮点栏（面板外观由 HeroUI Card 承载，内部由 ResumeHighlightsFeed 独立滚动与吸底） */
+/* 4. 桌面端右侧通高贴边简历亮点栏（与 2.0 左侧对话历史栏镜像对称；内层锁死定宽避免折叠压扁） */
 .zen-highlights-sidebar {
-  flex-shrink: 0;
+  flex: none;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: 14px 18px 14px 0;
-  box-sizing: border-box;
+  border-left: 1px solid var(--border);
+  background: var(--background);
 }
 
-.zen-highlights-card {
-  flex: 1;
+.zen-highlights-inner {
+  width: 360px;
+  height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
 }
 
 .zen-highlights-header {
+  flex: none;
   display: flex;
-  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--separator);
 }
 
 .zen-highlights-heading {
+  margin: 0;
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--foreground);
 }
 
 .zen-highlights-icon {
@@ -201,7 +207,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 12px 14px 14px;
+  padding: 14px 16px 16px;
 }
 
 .zen-highlights-body .resume-versions-scroll-body {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
-import { Button, Card, IconChevronLeft, ScrollShadow, Surface } from '@heroui/react'
+import { Button, IconChevronLeft, ScrollShadow, Surface } from '@heroui/react'
 import { Sparkles } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { EASE_OUT_SMOOTH, INSTANT_TRANSITION } from '../motion'
@@ -279,26 +279,26 @@ export function ZenFocusEditor({
                   className="zen-highlights-sidebar"
                   aria-label="简历亮点栏"
                   initial={{ width: 0, opacity: 0 }}
-                  animate={{ width: 380, opacity: 1 }}
+                  animate={{ width: 360, opacity: 1 }}
                   exit={{ width: 0, opacity: 0 }}
                   transition={shouldReduceMotion ? INSTANT_TRANSITION : { duration: 0.26, ease: EASE_OUT_SMOOTH }}
                 >
-                  <Card variant="secondary" className="zen-highlights-card">
-                    <Card.Header className="zen-highlights-header">
-                      <Card.Title className="zen-highlights-heading">
+                  <div className="zen-highlights-inner">
+                    <header className="zen-highlights-header">
+                      <h3 className="zen-highlights-heading">
                         <Sparkles className="zen-highlights-icon" size={15} aria-hidden="true" />
-                        简历亮点
-                      </Card.Title>
-                    </Card.Header>
+                        <span>简历亮点</span>
+                      </h3>
+                    </header>
 
-                    <Card.Content className="zen-highlights-body">
+                    <div className="zen-highlights-body">
                       <ResumeHighlightsFeed
                         workContent={workContent}
                         session={session}
                         readOnly={readOnly}
                       />
-                    </Card.Content>
-                  </Card>
+                    </div>
+                  </div>
                 </motion.aside>
               )}
             </AnimatePresence>

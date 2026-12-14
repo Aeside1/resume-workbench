@@ -109,7 +109,7 @@ describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域
     expect(editorBox).toBeInTheDocument()
     expect(editorBox).toHaveTextContent('旧渲染器全量 re-render 导致大页面卡顿')
 
-    // 3. 右侧简历亮点栏为 HeroUI Card，标题统一为「简历亮点」，不再多套多余 ScrollShadow
+    // 3. 右侧简历亮点栏采用通高贴边一体式侧栏（内层定宽防折叠压扁），标题统一为「简历亮点」，无多余 ScrollShadow
     const highlightsSidebar = screen.getByLabelText('简历亮点栏')
     expect(highlightsSidebar).toBeInTheDocument()
     expect(
@@ -117,7 +117,7 @@ describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域
     ).toBeInTheDocument()
     expect(await within(highlightsSidebar).findByText('技术深度版')).toBeInTheDocument()
     expect(within(highlightsSidebar).getByText('业务成效版')).toBeInTheDocument()
-    expect(highlightsSidebar.querySelector('.zen-highlights-card')).not.toBeNull()
+    expect(highlightsSidebar.querySelector('.zen-highlights-inner')).not.toBeNull()
     expect(highlightsSidebar.querySelector('.zen-companion-scroll')).toBeNull()
   })
 
