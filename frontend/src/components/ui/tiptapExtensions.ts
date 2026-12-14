@@ -8,9 +8,10 @@ import { normalizeMarkdownInput, sharedLowlight } from './markdownRenderer'
 
 /**
  * 适配中文紧贴输入的 mark 正则（使用零宽后行断言，绝不消费前置汉字，仅避开反斜杠转义）：
- * 例如「采用**分层架构**与==核心优势==」「~~旧方案~~」均可原地即时渲染。
+ * 例如「采用**分层架构**、*低延迟*与==核心优势==」「~~旧方案~~」均可原地即时渲染。
  */
 const CJK_BOLD_INPUT_REGEX = /(?<![\\*])(\*\*(?!\s+\*\*)([^*\n]+?)(?<!\s)\*\*)$/
+const CJK_ITALIC_INPUT_REGEX = /(?<![\\*])(\*(?!\s+\*)(?!\*)([^*\n]+?)(?<!\s)\*)$/
 const CJK_HIGHLIGHT_INPUT_REGEX = /(?<![\\=])(==(?!\s+==)([^=\n]+?)(?<!\s)==)$/
 const CJK_STRIKE_INPUT_REGEX = /(?<![\\~])(~~(?!\s+~~)([^~\n]+?)(?<!\s)~~)$/
 
@@ -32,6 +33,9 @@ const ResumeChineseEditingEnhancements = Extension.create({
     if (marks.bold) {
       rules.push(markInputRule({ find: CJK_BOLD_INPUT_REGEX, type: marks.bold }))
     }
+    if (marks.italic) {
+      rules.push(markInputRule({ find: CJK_ITALIC_INPUT_REGEX, type: marks.italic }))
+    }
     if (marks.strike) {
       rules.push(markInputRule({ find: CJK_STRIKE_INPUT_REGEX, type: marks.strike }))
     }
@@ -41,6 +45,17 @@ const ResumeChineseEditingEnhancements = Extension.create({
     return rules
   }
 })
+
+const MARKDOWN_CONFIG = {
+  markedOptions: {
+    gfm: true,
+    breaks: true
+  },
+  indentation: {
+    style: 'space' as const,
+    size: 2
+  }
+}
 
 /** 创建简历工作台 Tiptap v3 统一扩展集 */
 export function createTiptapExtensions(): AnyExtension[] {
@@ -71,16 +86,7 @@ export function createTiptapExtensions(): AnyExtension[] {
         renderWrapper: true
       }
     }),
-    Markdown.configure({
-      markedOptions: {
-        gfm: true,
-        breaks: true
-      },
-      indentation: {
-        style: 'space',
-        size: 2
-      }
-    }),
+    Markdown.configure(MARKDOWN_CONFIG),
     ResumeChineseEditingEnhancements
   ]
 }
@@ -92,14 +98,7 @@ export function getStandaloneMarkdownManager(): MarkdownManager {
   if (!cachedStandaloneManager) {
     cachedStandaloneManager = new MarkdownManager({
       extensions: createTiptapExtensions(),
-      markedOptions: {
-        gfm: true,
-        breaks: true
-      },
-      indentation: {
-        style: 'space',
-        size: 2
-      }
+      ...MARKDOWN_CONFIG
     })
   }
   return cachedStandaloneManager

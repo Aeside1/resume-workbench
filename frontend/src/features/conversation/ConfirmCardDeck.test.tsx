@@ -669,4 +669,29 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
     const marks = document.querySelectorAll('mark.md-highlight')
     expect(marks.length).toBeGreaterThan(0)
   })
+
+  it('2.0 修改对照中的代码块 Diff 不会因高亮 span 与 <del>/<ins> 交叉产生畸形 DOM', () => {
+    const codeCard = makeCard({
+      card_id: 'c_md_code_diff',
+      operation: 'update',
+      target_level: 'work_content',
+      path_names: ['安点科技', '压测脚本'],
+      before_snapshot: { detailed_record: '```ts\nconst timeout = 300\n```' },
+      proposed_payload: { detailed_record: '```ts\nconst timeout = 45\n```' }
+    })
+    render(
+      <ConfirmCardDeck
+        turnId="turn_md_code_diff"
+        cards={[codeCard]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    const codeNodes = document.querySelectorAll('.cc-md pre code')
+    expect(codeNodes.length).toBeGreaterThanOrEqual(2)
+    expect(document.querySelectorAll('.cc-md pre code .hljs-keyword')).toHaveLength(0)
+    expect(document.querySelector('.cc-md pre code del')).toHaveTextContent('300')
+    expect(document.querySelector('.cc-md pre code ins')).toHaveTextContent('45')
+  })
 })

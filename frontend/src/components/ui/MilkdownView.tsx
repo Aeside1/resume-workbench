@@ -76,6 +76,22 @@ function isDocEmpty(editor: Editor): boolean {
   )
 }
 
+function syncEditorEmptyAttr(editor: Editor): void {
+  const emptyAttr = String(isDocEmpty(editor))
+  if (editor.view.dom.getAttribute('data-empty') !== emptyAttr) {
+    editor.view.dom.setAttribute('data-empty', emptyAttr)
+  }
+}
+
+function replaceEditorDocWithMarkdown(editor: Editor, markdown: string): void {
+  const nextJson = parseMarkdownToJson(markdown)
+  const nextDoc = editor.schema.nodeFromJSON(nextJson)
+  if (!nextDoc.eq(editor.state.doc)) {
+    const tr = editor.state.tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content)
+    editor.view.dispatch(tr)
+  }
+}
+
 function buildEditorAttributes(
   editor: Editor,
   opts: { id?: string; placeholder: string; rows: number }
@@ -110,15 +126,18 @@ export function MilkdownEditor({
   const hostRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<Editor | null>(null)
   const changeRef = useRef(onChange)
-  const initialValueRef = useRef(value)
+  const latestValueRef = useRef(value)
   const prevPropValueRef = useRef(value)
   const publishedRef = useRef(value)
+  const pendingFocusAfterSourceRef = useRef(false)
+  const pendingHistoryResetRef = useRef(false)
   const attrsRef = useRef({ id, placeholder, rows })
   const [editorInstance, setEditorInstance] = useState<Editor | null>(null)
   const [, setRenderTick] = useState(0)
   const [isSourceMode, setIsSourceMode] = useState(false)
   const [sourceDraft, setSourceDraft] = useState(value)
 
+  latestValueRef.current = value
   attrsRef.current = { id, placeholder, rows }
 
   useLayoutEffect(() => {
@@ -155,16 +174,11 @@ export function MilkdownEditor({
         editor.mount(hostRef.current)
       }
       const cachedMarkdown = getEditorMarkdown(editor)
-      if (cachedMarkdown !== initialValueRef.current) {
-        const nextJson = parseMarkdownToJson(initialValueRef.current)
-        const nextDoc = editor.schema.nodeFromJSON(nextJson)
-        if (!nextDoc.eq(editor.state.doc)) {
-          const tr = editor.state.tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content)
-          editor.view.dispatch(tr)
-        }
+      if (cachedMarkdown !== latestValueRef.current) {
+        replaceEditorDocWithMarkdown(editor, latestValueRef.current)
       }
     } else {
-      const normalized = normalizeMarkdownInput(initialValueRef.current || '')
+      const normalized = normalizeMarkdownInput(latestValueRef.current || '')
       editor = new Editor({
         element: hostRef.current!,
         extensions: createTiptapExtensions(),
@@ -200,10 +214,7 @@ export function MilkdownEditor({
 
     const handleTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
       if (editor.isDestroyed) return
-      const emptyAttr = String(isDocEmpty(editor))
-      if (editor.view.dom.getAttribute('data-empty') !== emptyAttr) {
-        editor.view.dom.setAttribute('data-empty', emptyAttr)
-      }
+      syncEditorEmptyAttr(editor)
       setRenderTick((tick) => tick + 1)
       if (transaction.docChanged) {
         publish(editor)
@@ -267,6 +278,8 @@ export function MilkdownEditor({
       if (value !== publishedRef.current) {
         publishedRef.current = value
         setSourceDraft(value)
+        // 源码态收到外部文档更新时标记重置历史，避免切回即时渲染后污染旧文档撤销栈
+        pendingHistoryResetRef.current = true
       }
       return
     }
@@ -292,10 +305,20 @@ export function MilkdownEditor({
         plugins: editor.state.plugins
       })
       editor.view.updateState(freshState)
-      editor.view.dom.setAttribute('data-empty', String(isDocEmpty(editor)))
+      syncEditorEmptyAttr(editor)
       setRenderTick((tick) => tick + 1)
     }
   }, [value, isSourceMode])
+
+  useLayoutEffect(() => {
+    if (!isSourceMode && pendingFocusAfterSourceRef.current) {
+      pendingFocusAfterSourceRef.current = false
+      const editor = editorRef.current
+      if (editor && !editor.isDestroyed) {
+        editor.commands.focus()
+      }
+    }
+  }, [isSourceMode])
 
   const handleToggleSourceMode = () => {
     const editor = editorRef.current
@@ -308,18 +331,23 @@ export function MilkdownEditor({
       setSourceDraft(currentMd)
       setIsSourceMode(true)
     } else {
+      pendingFocusAfterSourceRef.current = true
       setIsSourceMode(false)
       if (editor && !editor.isDestroyed) {
-        const nextJson = parseMarkdownToJson(sourceDraft)
-        const nextDoc = editor.schema.nodeFromJSON(nextJson)
         publishedRef.current = sourceDraft
-        if (!nextDoc.eq(editor.state.doc)) {
-          const tr = editor.state.tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content)
-          editor.view.dispatch(tr)
+        if (pendingHistoryResetRef.current) {
+          pendingHistoryResetRef.current = false
+          const nextDoc = editor.schema.nodeFromJSON(parseMarkdownToJson(sourceDraft))
+          const freshState = EditorState.create({
+            doc: nextDoc,
+            plugins: editor.state.plugins
+          })
+          editor.view.updateState(freshState)
+        } else {
+          replaceEditorDocWithMarkdown(editor, sourceDraft)
         }
-        editor.view.dom.setAttribute('data-empty', String(isDocEmpty(editor)))
+        syncEditorEmptyAttr(editor)
         setRenderTick((tick) => tick + 1)
-        editor.commands.focus()
       }
     }
   }
@@ -346,6 +374,7 @@ export function MilkdownEditor({
         className="milkdown-live-editor"
         hidden={isSourceMode}
       />
+      {/* 编辑器自有外壳的等宽源码编辑区（与 Zen 大标题同属 ADR 004 单点例外，仅切源码模式时挂载） */}
       {isSourceMode && (
         <textarea
           id={id ? `${id}-source` : undefined}

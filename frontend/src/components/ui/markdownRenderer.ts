@@ -90,18 +90,22 @@ export function normalizeMarkdownInput(markdown: string): string {
  * - 关闭原始 HTML（防 XSS）
  * - 支持 GFM 表格（带横向滚动容器）、删除线、自动链接、单换行可见
  * - 支持 Obsidian `==高亮==`（输出 `<mark class="md-highlight">`）
- * - 支持 lowlight 代码块语法高亮
+ * - 默认启用 lowlight 代码块语法高亮；Diff 哨兵场景可传 `enableCodeHighlight: false`
+ *   避免 token span 与行内 <del>/<ins> 标签交叉。
  */
-export function createSharedMarkdownIt(): MarkdownIt {
+export function createSharedMarkdownIt(options?: { enableCodeHighlight?: boolean }): MarkdownIt {
+  const enableCodeHighlight = options?.enableCodeHighlight ?? true
   const md = new MarkdownIt({
     html: false,
     breaks: true,
     linkify: true,
-    highlight(str, lang) {
-      const highlighted = highlightCode(str, lang)
-      const langClass = lang ? ` class="hljs language-${escapeHtml(lang.trim())}"` : ' class="hljs"'
-      return `<pre><code${langClass}>${highlighted}</code></pre>`
-    }
+    highlight: enableCodeHighlight
+      ? (str, lang) => {
+          const highlighted = highlightCode(str, lang)
+          const langClass = lang ? ` class="hljs language-${escapeHtml(lang.trim())}"` : ' class="hljs"'
+          return `<pre><code${langClass}>${highlighted}</code></pre>`
+        }
+      : undefined
   })
 
   md.use(markdownItMark)

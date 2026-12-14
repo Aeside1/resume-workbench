@@ -10,9 +10,9 @@ import { buildWindows, diffBlocks, diffChars, splitBlocks, type BlockOp, type Se
 const CONTEXT_BLOCKS = 1
 const COMPACT_DIFF_QUERY = '(max-width: 640px)'
 
-// 安全渲染：复用全站统一 MarkdownIt（关原始 HTML + GFM 表格 + 高亮 + 代码高亮），
-// 使用私有哨兵标记包裹逐行增删后再替换成受控 <del>/<ins>
-const safeMd = createSharedMarkdownIt()
+// 安全渲染：复用全站统一 MarkdownIt（关原始 HTML + GFM 表格 + 高亮），
+// 关闭代码块 token span 拆分，避免私有哨兵替换成 <del>/<ins> 时出现跨标签嵌套
+const safeMd = createSharedMarkdownIt({ enableCodeHighlight: false })
 const DEL_START = '\uE000DELS\uE001'
 const DEL_END = '\uE000DELE\uE001'
 const INS_START = '\uE000INSS\uE001'
@@ -40,7 +40,12 @@ function buildMarkedMarkdown(segments: Segment[], mode: 'old' | 'new'): string {
 }
 
 function renderSafeDiffHtml(markedSource: string): string {
-  const rendered = safeMd.render(normalizeMarkdownInput(markedSource))
+  // 允许行首在私有哨兵之后紧跟未空格标题（如 `<DEL_START>#标题`），规范化为 `# <DEL_START>标题` 保持标题解析与标注同时生效
+  const normalized = normalizeMarkdownInput(markedSource).replace(
+    new RegExp(`^(${DEL_START}|${INS_START})(\\s*#{1,6})([^#\\s])`, 'gm'),
+    '$2 $1$3'
+  )
+  const rendered = safeMd.render(normalized)
   return rendered
     .replaceAll(DEL_START, '<del>')
     .replaceAll(DEL_END, '</del>')

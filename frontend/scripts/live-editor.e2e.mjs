@@ -263,11 +263,12 @@ try {
     assert.equal(await (await field()).evaluate(el => el === document.activeElement), true)
   })
 
-  await check('闭合 Markdown 语法后立即渲染（含中文紧贴）', async () => {
-    await replaceText('采用**分层架构**与==关键收益==尾随')
-    assert.equal(await text(), '采用分层架构与关键收益尾随')
+  await check('闭合 Markdown 语法后立即渲染（含中文紧贴粗体/斜体/高亮）', async () => {
+    await replaceText('采用**分层架构**、*低延迟*与==关键收益==尾随')
+    assert.equal(await text(), '采用分层架构、低延迟与关键收益尾随')
     const html = await (await field()).evaluate(el => el.innerHTML)
     assert.match(html, /<strong>分层架构<\/strong>/)
+    assert.match(html, /<em>低延迟<\/em>/)
     assert.match(html, /<mark[^>]*>关键收益<\/mark>/)
   })
 

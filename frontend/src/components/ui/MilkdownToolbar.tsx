@@ -44,7 +44,7 @@ interface ToolbarButtonProps {
   isActive?: boolean
   disabled?: boolean
   danger?: boolean
-  onClick: () => void
+  onPress: () => void
   children: ReactNode
 }
 
@@ -53,7 +53,7 @@ function ToolbarButton({
   isActive,
   disabled,
   danger,
-  onClick,
+  onPress,
   children
 }: ToolbarButtonProps) {
   return (
@@ -67,7 +67,7 @@ function ToolbarButton({
         isDisabled={disabled}
         // 按压工具栏按钮时不把焦点从编辑器移走，保持选区
         preventFocusOnPress
-        onPress={onClick}
+        onPress={onPress}
       >
         {children}
       </Button>
@@ -104,14 +104,14 @@ export function MilkdownToolbar({
           <ToolbarButton
             title="撤销 (Ctrl+Z)"
             disabled={isSourceMode || !editor.can().undo()}
-            onClick={() => editor.chain().focus().undo().run()}
+            onPress={() => editor.chain().focus().undo().run()}
           >
             <Undo2 size={14} aria-hidden="true" />
           </ToolbarButton>
           <ToolbarButton
             title="重做 (Ctrl+Y)"
             disabled={isSourceMode || !editor.can().redo()}
-            onClick={() => editor.chain().focus().redo().run()}
+            onPress={() => editor.chain().focus().redo().run()}
           >
             <Redo2 size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -125,7 +125,7 @@ export function MilkdownToolbar({
             title="正文段落"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('paragraph') && !editor.isActive('codeBlock')}
-            onClick={() => editor.chain().focus().setParagraph().run()}
+            onPress={() => editor.chain().focus().setParagraph().run()}
           >
             <Pilcrow size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -133,7 +133,7 @@ export function MilkdownToolbar({
             title="一级标题 (# )"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('heading', { level: 1 })}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+            onPress={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
           >
             <Heading1 size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -141,7 +141,7 @@ export function MilkdownToolbar({
             title="二级标题 (## )"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('heading', { level: 2 })}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            onPress={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
           >
             <Heading2 size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -149,7 +149,7 @@ export function MilkdownToolbar({
             title="三级标题 (### )"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('heading', { level: 3 })}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+            onPress={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
           >
             <Heading3 size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -163,7 +163,7 @@ export function MilkdownToolbar({
             title="粗体 (**文本**)"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('bold')}
-            onClick={() => editor.chain().focus().toggleBold().run()}
+            onPress={() => editor.chain().focus().toggleBold().run()}
           >
             <Bold size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -171,7 +171,7 @@ export function MilkdownToolbar({
             title="斜体 (*文本*)"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('italic')}
-            onClick={() => editor.chain().focus().toggleItalic().run()}
+            onPress={() => editor.chain().focus().toggleItalic().run()}
           >
             <Italic size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -179,7 +179,7 @@ export function MilkdownToolbar({
             title="删除线 (~~文本~~)"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('strike')}
-            onClick={() => editor.chain().focus().toggleStrike().run()}
+            onPress={() => editor.chain().focus().toggleStrike().run()}
           >
             <Strikethrough size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -187,7 +187,7 @@ export function MilkdownToolbar({
             title="亮点/Trade-off高亮 (==文本==)"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('highlight')}
-            onClick={() => editor.chain().focus().toggleHighlight().run()}
+            onPress={() => editor.chain().focus().toggleHighlight().run()}
           >
             <Highlighter size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -195,7 +195,7 @@ export function MilkdownToolbar({
             title="行内代码 (`代码`)"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('code')}
-            onClick={() => editor.chain().focus().toggleCode().run()}
+            onPress={() => editor.chain().focus().toggleCode().run()}
           >
             <Code size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -209,7 +209,7 @@ export function MilkdownToolbar({
             title="引用块 (> 引用)"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('blockquote')}
-            onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            onPress={() => editor.chain().focus().toggleBlockquote().run()}
           >
             <TextQuote size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -217,7 +217,7 @@ export function MilkdownToolbar({
             title="无序列表 (- 列表)"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('bulletList')}
-            onClick={() => editor.chain().focus().toggleBulletList().run()}
+            onPress={() => editor.chain().focus().toggleBulletList().run()}
           >
             <List size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -225,7 +225,7 @@ export function MilkdownToolbar({
             title="有序列表 (1. 列表)"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('orderedList')}
-            onClick={() => editor.chain().focus().toggleOrderedList().run()}
+            onPress={() => editor.chain().focus().toggleOrderedList().run()}
           >
             <ListOrdered size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -233,7 +233,7 @@ export function MilkdownToolbar({
             title="代码块 (```代码```)"
             disabled={isSourceMode}
             isActive={!isSourceMode && editor.isActive('codeBlock')}
-            onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+            onPress={() => editor.chain().focus().toggleCodeBlock().run()}
           >
             <SquareCode size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -241,7 +241,7 @@ export function MilkdownToolbar({
             title="插入表格"
             disabled={isSourceMode || inTable}
             isActive={inTable}
-            onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
+            onPress={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
           >
             <Table size={14} aria-hidden="true" />
           </ToolbarButton>
@@ -302,19 +302,19 @@ export function MilkdownToolbar({
               <div className="milkdown-toolbar-group">
                 <ToolbarButton
                   title="在上方插入行"
-                  onClick={() => editor.chain().focus().addRowBefore().run()}
+                  onPress={() => editor.chain().focus().addRowBefore().run()}
                 >
                   <BetweenHorizontalStart size={14} aria-hidden="true" />
                 </ToolbarButton>
                 <ToolbarButton
                   title="在下方插入行"
-                  onClick={() => editor.chain().focus().addRowAfter().run()}
+                  onPress={() => editor.chain().focus().addRowAfter().run()}
                 >
                   <BetweenHorizontalEnd size={14} aria-hidden="true" />
                 </ToolbarButton>
                 <ToolbarButton
                   title="删除当前行"
-                  onClick={() => editor.chain().focus().deleteRow().run()}
+                  onPress={() => editor.chain().focus().deleteRow().run()}
                 >
                   <Rows3 size={14} aria-hidden="true" />
                 </ToolbarButton>
@@ -325,19 +325,19 @@ export function MilkdownToolbar({
               <div className="milkdown-toolbar-group">
                 <ToolbarButton
                   title="在左侧插入列"
-                  onClick={() => editor.chain().focus().addColumnBefore().run()}
+                  onPress={() => editor.chain().focus().addColumnBefore().run()}
                 >
                   <BetweenVerticalStart size={14} aria-hidden="true" />
                 </ToolbarButton>
                 <ToolbarButton
                   title="在右侧插入列"
-                  onClick={() => editor.chain().focus().addColumnAfter().run()}
+                  onPress={() => editor.chain().focus().addColumnAfter().run()}
                 >
                   <BetweenVerticalEnd size={14} aria-hidden="true" />
                 </ToolbarButton>
                 <ToolbarButton
                   title="删除当前列"
-                  onClick={() => editor.chain().focus().deleteColumn().run()}
+                  onPress={() => editor.chain().focus().deleteColumn().run()}
                 >
                   <Columns3 size={14} aria-hidden="true" />
                 </ToolbarButton>
@@ -348,14 +348,14 @@ export function MilkdownToolbar({
               <div className="milkdown-toolbar-group">
                 <ToolbarButton
                   title="切换表头行"
-                  onClick={() => editor.chain().focus().toggleHeaderRow().run()}
+                  onPress={() => editor.chain().focus().toggleHeaderRow().run()}
                 >
                   <TableProperties size={14} aria-hidden="true" />
                 </ToolbarButton>
                 <ToolbarButton
                   title="删除整个表格"
                   danger
-                  onClick={() => editor.chain().focus().deleteTable().run()}
+                  onPress={() => editor.chain().focus().deleteTable().run()}
                 >
                   <Trash2 size={14} aria-hidden="true" />
                 </ToolbarButton>
