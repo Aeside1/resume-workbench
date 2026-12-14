@@ -4,7 +4,6 @@ import { motion } from 'framer-motion'
 import { api, isReferenceBlocked, type ExperienceGroup, type WorkContent } from '../../api'
 import type { Session } from '../../session'
 import { useToast } from '../../components/ui/Toast'
-import { clearMilkdownEditorCache } from '../../components/ui/MilkdownView'
 import { ConfirmDiscardModal } from '../ConfirmDiscardModal'
 import { OutlineNavigator } from './OutlineNavigator'
 import { FocusCanvasDocument } from './FocusCanvasDocument'
@@ -16,7 +15,7 @@ import { aggregateSaveStatus } from '../saveStatusAggregate'
 import { useFocusMotion } from '../useFocusMotion'
 import { usePrefersReducedMotion } from '../usePrefersReducedMotion'
 import { CONTENT_SETTLE_FROM, CONTENT_SETTLE_TO, CONTENT_SETTLE_TRANSITION, INSTANT_TRANSITION } from '../motion'
-import type { ContentDraft } from './WorkContentBlock'
+import { clearWorkContentEditorCaches, type ContentDraft } from './WorkContentBlock'
 
 type Props = {
   session: Session
@@ -60,7 +59,7 @@ export function FocusCanvasContainer({
   // 关闭是「有事要做」的幂等守卫，而 setState 是异步的：动画期间的重复请求（Esc 连按、
   // Esc 后又点返回按钮）会在重渲染前就再进来，因此同时写 ref（与 issue 12 D1 同一手法）。
   const isZenClosingRef = useRef(false)
-  /** 专注页（内容区页头 + 写作区共用一份参数）的入场 / 退场（04l / 04m） */
+  /** 专注写作区的入场 / 退场动效参数 */
   const zenFocusMotion = useFocusMotion(isZenClosing ? 'exit' : 'enter')
 
   useEffect(() => {
@@ -269,8 +268,7 @@ export function FocusCanvasContainer({
   const handleDeleteContent = async (item: WorkContent) => {
     try {
       await api.deleteWorkContent(session.token, item.id)
-      clearMilkdownEditorCache(`wc-${item.id}-record`)
-      clearMilkdownEditorCache(`zen-wc-${item.id}-record`)
+      clearWorkContentEditorCaches(item.id)
       setContents((items) => items.filter((it) => it.id !== item.id))
       if (editingContentId === item.id) {
         setEditingContentId(null)

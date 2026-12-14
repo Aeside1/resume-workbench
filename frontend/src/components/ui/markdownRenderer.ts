@@ -21,7 +21,8 @@ export const CODE_BLOCK_LANGUAGES = [
   { id: 'xml', label: 'HTML / XML', aliases: ['html', 'svg'] },
   { id: 'css', label: 'CSS', aliases: ['scss', 'less'] },
   { id: 'markdown', label: 'Markdown', aliases: ['md'] },
-  { id: 'dockerfile', label: 'Dockerfile', aliases: ['docker'] }
+  { id: 'diff', label: 'Diff', aliases: ['patch'] },
+  { id: 'makefile', label: 'Makefile', aliases: ['make'] }
 ] as const
 
 /** 将代码块语言标识归一化为预设 id；不在预设中的自定义语言保持小写原样 */
@@ -36,15 +37,12 @@ export function normalizeCodeLanguage(raw?: string | null): string {
   return cleaned
 }
 
-/** 获取代码块语言右上角展示文案（纯文本返回空串不显示标签） */
+/** 获取代码块语言右上角展示文案（纯文本及其别名返回空串不显示标签） */
 export function getCodeLanguageDisplayLabel(raw?: string | null): string {
-  const cleaned = (raw ?? '').trim().toLowerCase()
-  if (!cleaned || cleaned === 'plaintext' || cleaned === 'text' || cleaned === 'plain') {
-    return ''
-  }
-  const normalized = normalizeCodeLanguage(cleaned)
+  const normalized = normalizeCodeLanguage(raw)
+  if (normalized === 'plaintext') return ''
   const preset = CODE_BLOCK_LANGUAGES.find((item) => item.id === normalized)
-  return preset ? preset.label : cleaned
+  return preset ? preset.label : normalized
 }
 
 /** 全站共享的 lowlight 常用语言集实例（只读渲染与 Tiptap 代码块共用，避免重复注册） */
@@ -89,10 +87,13 @@ function serializeHastNodes(nodes: HastNode[]): string {
 }
 
 function highlightCode(code: string, language: string): string {
-  const lang = language.trim().toLowerCase()
+  const rawLang = language.trim().toLowerCase()
+  const resolvedLang = rawLang && sharedLowlight.registered(rawLang)
+    ? rawLang
+    : normalizeCodeLanguage(rawLang)
   try {
-    if (lang && sharedLowlight.registered(lang)) {
-      const tree = sharedLowlight.highlight(lang, code) as unknown as { children?: HastNode[] }
+    if (resolvedLang && resolvedLang !== 'plaintext' && sharedLowlight.registered(resolvedLang)) {
+      const tree = sharedLowlight.highlight(resolvedLang, code) as unknown as { children?: HastNode[] }
       return serializeHastNodes(tree.children ?? [])
     }
   } catch {

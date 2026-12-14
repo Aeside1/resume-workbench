@@ -31,6 +31,7 @@ import {
   POPOVER_TRANSITION
 } from '../motion'
 import { useMediaQuery } from '../useMediaQuery'
+import { SidebarCollapseRail } from '../../components/ui/SidebarCollapseRail'
 import { ConfirmCardBody, SafeMarkdown } from './ConfirmCardBody'
 import { ConfirmCardDeck } from './ConfirmCardDeck'
 import { ConversationComposer } from './ConversationComposer'
@@ -1109,27 +1110,14 @@ export function ConversationWorkspace({
       />
 
       {!isCompact && (
-        <button
-          type="button"
-          className={[
-            'conversation-sidebar-rail',
-            isSidebarCollapsed ? 'conversation-sidebar-rail--collapsed' : ''
-          ]
-            .filter(Boolean)
-            .join(' ')}
-          aria-label={isSidebarCollapsed ? '展开对话历史' : '收起对话历史'}
-          aria-controls="conversation-history-panel"
-          aria-expanded={!isSidebarCollapsed}
-          onClick={toggleDesktopSidebar}
-        >
-          <span className="conversation-sidebar-rail-pill" aria-hidden="true">
-            <span className="conversation-sidebar-rail-bar conversation-sidebar-rail-bar--top" />
-            <span className="conversation-sidebar-rail-bar conversation-sidebar-rail-bar--bottom" />
-          </span>
-          <span className="conversation-sidebar-rail-tooltip" aria-hidden="true">
-            {isSidebarCollapsed ? '展开对话历史' : '收起对话历史'}
-          </span>
-        </button>
+        <SidebarCollapseRail
+          side="left"
+          isCollapsed={isSidebarCollapsed}
+          controlsId="conversation-history-panel"
+          expandLabel="展开对话历史"
+          collapseLabel="收起对话历史"
+          onToggle={toggleDesktopSidebar}
+        />
       )}
 
       <section className="conversation-main" aria-label="主对话区">

@@ -1,0 +1,131 @@
+/* ==========================================================================
+   SidebarCollapseRail（全站共享桌面端极简折角竖条折叠把手）
+   支持 side="left"（左侧对话历史栏）与 side="right"（右侧 Zen 简历亮点栏）。
+   ========================================================================== */
+
+.sidebar-collapse-rail {
+  position: relative;
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 12;
+  outline: none;
+}
+
+.sidebar-collapse-rail--left {
+  margin-right: -28px;
+}
+
+.sidebar-collapse-rail--right {
+  margin-left: -28px;
+}
+
+.sidebar-collapse-rail-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 40px;
+  border-radius: 999px;
+  transition: box-shadow 150ms ease;
+}
+
+.sidebar-collapse-rail-bar {
+  width: 4px;
+  height: 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease;
+}
+
+.sidebar-collapse-rail-bar--top {
+  transform: translateY(2px);
+}
+
+.sidebar-collapse-rail-bar--bottom {
+  transform: translateY(-2px);
+}
+
+.sidebar-collapse-rail:hover .sidebar-collapse-rail-bar,
+.sidebar-collapse-rail:focus-visible .sidebar-collapse-rail-bar {
+  background: var(--foreground);
+}
+
+/* 左侧栏展开态 / 右侧栏收起态：悬停向左折角（<） */
+.sidebar-collapse-rail--left:not(.sidebar-collapse-rail--collapsed):hover .sidebar-collapse-rail-bar--top,
+.sidebar-collapse-rail--left:not(.sidebar-collapse-rail--collapsed):focus-visible .sidebar-collapse-rail-bar--top,
+.sidebar-collapse-rail--right.sidebar-collapse-rail--collapsed:hover .sidebar-collapse-rail-bar--top,
+.sidebar-collapse-rail--right.sidebar-collapse-rail--collapsed:focus-visible .sidebar-collapse-rail-bar--top {
+  transform: translateY(2px) rotate(18deg);
+}
+
+.sidebar-collapse-rail--left:not(.sidebar-collapse-rail--collapsed):hover .sidebar-collapse-rail-bar--bottom,
+.sidebar-collapse-rail--left:not(.sidebar-collapse-rail--collapsed):focus-visible .sidebar-collapse-rail-bar--bottom,
+.sidebar-collapse-rail--right.sidebar-collapse-rail--collapsed:hover .sidebar-collapse-rail-bar--bottom,
+.sidebar-collapse-rail--right.sidebar-collapse-rail--collapsed:focus-visible .sidebar-collapse-rail-bar--bottom {
+  transform: translateY(-2px) rotate(-18deg);
+}
+
+/* 左侧栏收起态 / 右侧栏展开态：悬停向右折角（>） */
+.sidebar-collapse-rail--left.sidebar-collapse-rail--collapsed:hover .sidebar-collapse-rail-bar--top,
+.sidebar-collapse-rail--left.sidebar-collapse-rail--collapsed:focus-visible .sidebar-collapse-rail-bar--top,
+.sidebar-collapse-rail--right:not(.sidebar-collapse-rail--collapsed):hover .sidebar-collapse-rail-bar--top,
+.sidebar-collapse-rail--right:not(.sidebar-collapse-rail--collapsed):focus-visible .sidebar-collapse-rail-bar--top {
+  transform: translateY(2px) rotate(-18deg);
+}
+
+.sidebar-collapse-rail--left.sidebar-collapse-rail--collapsed:hover .sidebar-collapse-rail-bar--bottom,
+.sidebar-collapse-rail--left.sidebar-collapse-rail--collapsed:focus-visible .sidebar-collapse-rail-bar--bottom,
+.sidebar-collapse-rail--right:not(.sidebar-collapse-rail--collapsed):hover .sidebar-collapse-rail-bar--bottom,
+.sidebar-collapse-rail--right:not(.sidebar-collapse-rail--collapsed):focus-visible .sidebar-collapse-rail-bar--bottom {
+  transform: translateY(-2px) rotate(18deg);
+}
+
+.sidebar-collapse-rail:focus-visible .sidebar-collapse-rail-pill {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.sidebar-collapse-rail-tooltip {
+  position: absolute;
+  top: 50%;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: var(--overlay-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+}
+
+.sidebar-collapse-rail--left .sidebar-collapse-rail-tooltip {
+  left: 30px;
+  transform: translateY(-50%) translateX(-4px);
+}
+
+.sidebar-collapse-rail--right .sidebar-collapse-rail-tooltip {
+  right: 30px;
+  transform: translateY(-50%) translateX(4px);
+}
+
+.sidebar-collapse-rail:hover .sidebar-collapse-rail-tooltip,
+.sidebar-collapse-rail:focus-visible .sidebar-collapse-rail-tooltip {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}

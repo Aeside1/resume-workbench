@@ -17,7 +17,7 @@ import {
 import { motion } from 'framer-motion'
 import type { WorkContent } from '../../api'
 import { DISCLOSURE_TRANSITION } from '../motion'
-import { hasVisibleOverlay } from '../overlayGuard'
+import { hasVisibleOverlay, isOverlayElement } from '../overlayGuard'
 import { MilkdownView, clearMilkdownEditorCache } from '../../components/ui/MilkdownView'
 import { WorkContentFormFields } from './WorkContentFormFields'
 import { useTransientSaveStatus, type SaveStatus } from '../useTransientSaveStatus'
@@ -109,6 +109,12 @@ export function getCombinedDetailedRecord(
   }
 
   return parts.join('\n\n')
+}
+
+/** 清理某条工作内容对应的画布卡片与 Zen 专注模式两份编辑器缓存 */
+export function clearWorkContentEditorCaches(workContentId: number): void {
+  clearMilkdownEditorCache(`wc-${workContentId}-record`)
+  clearMilkdownEditorCache(`zen-wc-${workContentId}-record`)
 }
 
 /**
@@ -252,11 +258,7 @@ export function WorkContentBlock({
       if (!cardRef.current || !target) return
       // 如果点击在卡片外部
       if (!cardRef.current.contains(target)) {
-        const isOverlay = !!(
-          target instanceof Element &&
-          target.closest('[role="dialog"], [role="listbox"], [data-slot="popover-content"]')
-        )
-        if (isOverlay) return
+        if (isOverlayElement(target)) return
 
         flushSave(draftRef.current)
         onCancelEdit()
@@ -506,8 +508,7 @@ export function WorkContentBlock({
       onClose={() => setIsDeleteModalOpen(false)}
       onConfirm={() => {
         setIsDeleteModalOpen(false)
-        clearMilkdownEditorCache(`wc-${item.id}-record`)
-        clearMilkdownEditorCache(`zen-wc-${item.id}-record`)
+        clearWorkContentEditorCaches(item.id)
         if (onDelete) {
           onDelete()
         } else if (onArchive) {

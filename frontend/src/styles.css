@@ -15,6 +15,7 @@
 @import "./styles/components/forms.css";
 @import "./styles/components/modal.css";
 @import "./styles/components/feedback.css";
+@import "./styles/components/sidebar-rail.css";
 
 /* 3. Layout Layer (AppShell 顶层架构与导航拓扑) */
 @import "./styles/layout/app-shell.css";

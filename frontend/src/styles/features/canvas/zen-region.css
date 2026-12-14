@@ -3,8 +3,8 @@
 
    不再叠放次级顶栏与面包屑，直接占满全局顶栏以下剩余高度：
    - 区域底由 HeroUI Surface 承载，滚动由 ScrollShadow 承载，右侧简历亮点栏由 Card 承载；
-   - 桌面端右侧简历亮点栏使用与对话历史栏一致的极简折角竖条把手收起/展开；
-   - <= 1024px 窄屏/平板下改为右侧滑入覆盖层，保证主写作区 100% 宽度不被挤压；
+   - 桌面端右侧折叠把手复用全局 SidebarCollapseRail（styles/components/sidebar-rail.css）；
+   - <= 1024px 窄屏/平板复用 HeroUI Drawer（ResumeDescriptionDrawer），不挤压主写作区；
    - 色值一律读 HeroUI 语义变量，全面适配浅/深色模式。
    ========================================================================== */
 
@@ -155,116 +155,7 @@
   resize: none;
 }
 
-/* 4. 桌面端极简折角竖条把手（与对话历史侧栏同一视觉体系，方向镜像朝右） */
-.zen-highlights-rail {
-  position: relative;
-  flex: none;
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 72px;
-  margin-left: -28px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  z-index: 12;
-  outline: none;
-}
-
-.zen-highlights-rail-pill {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 40px;
-  border-radius: 999px;
-  transition: box-shadow 150ms ease;
-}
-
-.zen-highlights-rail-bar {
-  width: 4px;
-  height: 14px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--muted) 55%, transparent);
-  transition:
-    transform 160ms ease,
-    background-color 160ms ease;
-}
-
-.zen-highlights-rail-bar--top {
-  transform: translateY(2px);
-}
-
-.zen-highlights-rail-bar--bottom {
-  transform: translateY(-2px);
-}
-
-.zen-highlights-rail:hover .zen-highlights-rail-bar,
-.zen-highlights-rail:focus-visible .zen-highlights-rail-bar {
-  background: var(--foreground);
-}
-
-/* 展开态悬停：向右折角（>），提示向右收起 */
-.zen-highlights-rail:not(.zen-highlights-rail--collapsed):hover
-  .zen-highlights-rail-bar--top,
-.zen-highlights-rail:not(.zen-highlights-rail--collapsed):focus-visible
-  .zen-highlights-rail-bar--top {
-  transform: translateY(2px) rotate(-18deg);
-}
-
-.zen-highlights-rail:not(.zen-highlights-rail--collapsed):hover
-  .zen-highlights-rail-bar--bottom,
-.zen-highlights-rail:not(.zen-highlights-rail--collapsed):focus-visible
-  .zen-highlights-rail-bar--bottom {
-  transform: translateY(-2px) rotate(18deg);
-}
-
-/* 收起态悬停：向左折角（<），提示向左展开 */
-.zen-highlights-rail--collapsed:hover .zen-highlights-rail-bar--top,
-.zen-highlights-rail--collapsed:focus-visible .zen-highlights-rail-bar--top {
-  transform: translateY(2px) rotate(18deg);
-}
-
-.zen-highlights-rail--collapsed:hover .zen-highlights-rail-bar--bottom,
-.zen-highlights-rail--collapsed:focus-visible .zen-highlights-rail-bar--bottom {
-  transform: translateY(-2px) rotate(-18deg);
-}
-
-.zen-highlights-rail:focus-visible .zen-highlights-rail-pill {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.zen-highlights-rail-tooltip {
-  position: absolute;
-  top: 50%;
-  right: 30px;
-  transform: translateY(-50%) translateX(4px);
-  padding: 4px 9px;
-  border-radius: 7px;
-  background: var(--foreground);
-  color: var(--background);
-  font-size: 0.75rem;
-  line-height: 1.4;
-  white-space: nowrap;
-  box-shadow: var(--overlay-shadow);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 140ms ease,
-    transform 140ms ease;
-}
-
-.zen-highlights-rail:hover .zen-highlights-rail-tooltip,
-.zen-highlights-rail:focus-visible .zen-highlights-rail-tooltip {
-  opacity: 1;
-  transform: translateY(-50%) translateX(0);
-}
-
-/* 5. 右侧简历亮点栏（面板外观由 HeroUI Card 承载，内部由 ResumeHighlightsFeed 独立滚动与吸底） */
+/* 4. 桌面端右侧简历亮点栏（面板外观由 HeroUI Card 承载，内部由 ResumeHighlightsFeed 独立滚动与吸底） */
 .zen-highlights-sidebar {
   flex-shrink: 0;
   display: flex;
@@ -315,28 +206,6 @@
 
 .zen-highlights-body .resume-versions-scroll-body {
   padding: 2px 2px 6px;
-}
-
-/* 6. 窄屏 / 平板（<= 1024px）：右侧简历亮点改以覆盖滑入抽屉呈现，不挤压主写作区 */
-.zen-highlights-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  background: color-mix(in srgb, var(--foreground) 24%, transparent);
-}
-
-.zen-highlights-drawer {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 21;
-  width: min(400px, 92vw);
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  padding: 10px;
-  box-sizing: border-box;
 }
 
 @media (max-width: 1024px) {

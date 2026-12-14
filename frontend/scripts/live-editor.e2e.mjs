@@ -388,9 +388,9 @@ try {
     assert.ok(compactMetrics.overflowX <= 1, `窄屏不应横向溢出，实测 ${compactMetrics.overflowX}px`)
 
     await clickAriaButton('展开简历亮点')
-    await page.waitForSelector('.zen-highlights-drawer')
+    await page.waitForSelector('.resume-drawer-panel')
     await page.keyboard.press('Escape')
-    await page.waitForFunction(() => !document.querySelector('.zen-highlights-drawer'))
+    await page.waitForFunction(() => !document.querySelector('.resume-drawer-panel'))
     assert.ok(await page.$('.zen-focus-region'), '窄屏关抽屉的 Esc 不应退出 Zen')
 
     await page.setViewport({ width: 1440, height: 1100 })

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
-import { Button, Card, CloseIcon, IconChevronLeft, ScrollShadow, Surface } from '@heroui/react'
+import { Button, Card, IconChevronLeft, ScrollShadow, Surface } from '@heroui/react'
 import { Sparkles } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { EASE_OUT_SMOOTH, INSTANT_TRANSITION } from '../motion'
@@ -9,8 +9,10 @@ import { hasVisibleOverlay } from '../overlayGuard'
 import type { WorkContent } from '../../api'
 import type { Session } from '../../session'
 import { MilkdownEditor } from '../../components/ui/MilkdownView'
+import { SidebarCollapseRail } from '../../components/ui/SidebarCollapseRail'
 import { SaveStatusChip } from '../SaveStatusChip'
 import { parseSupplementaryNotes } from './supplementaryNotes'
+import { ResumeDescriptionDrawer } from './ResumeDescriptionDrawer'
 import { ResumeHighlightsFeed } from './ResumeHighlightsFeed'
 import {
   buildInitialDraft,
@@ -19,9 +21,9 @@ import {
   type ContentDraft
 } from './WorkContentBlock'
 import { useSaveQueue } from '../useSaveQueue'
-import type { SaveStatus } from '../useTransientSaveStatus'
+import { useTransientSaveStatus, type SaveStatus } from '../useTransientSaveStatus'
 
-/** 窄屏分界与全站 ADR 006 保持一致：<= 1024px 时右侧简历亮点改用覆盖抽屉，绝不挤压主写作区 */
+/** 窄屏分界与全站 ADR 006 保持一致：<= 1024px 时右侧简历亮点改用 HeroUI Drawer，绝不挤压主写作区 */
 const COMPACT_ZEN_MEDIA_QUERY = '(max-width: 1024px)'
 
 export type ZenFocusEditorProps = {
@@ -42,7 +44,7 @@ export type ZenFocusEditorProps = {
  *
  * 不再叠放臃肿的次级顶栏与面包屑：
  * - 画布左上角轻巧提供「返回经历」（与物理 Esc 共用同一条先 flush 再退出的链路）；
- * - 右侧「简历亮点」栏在桌面端通过侧边极简折角把手丝滑折叠，窄屏下收为右侧覆盖抽屉。
+ * - 桌面端右侧「简历亮点」栏通过共享折角把手丝滑折叠；窄屏直接复用 HeroUI Drawer。
  */
 export function ZenFocusEditor({
   isOpen,
@@ -71,8 +73,19 @@ export function ZenFocusEditor({
   const isCompactZen = useMediaQuery(COMPACT_ZEN_MEDIA_QUERY)
   const [isDesktopHighlightsOpen, setIsDesktopHighlightsOpen] = useState(true)
   const [isCompactHighlightsOpen, setIsCompactHighlightsOpen] = useState(false)
+  const [displaySaveStatus, setDisplaySaveStatus] = useState<SaveStatus>('idle')
   // 侧栏是宽度补间，MotionConfig 的 reducedMotion="user" 不降级宽度，这里显式处理
   const shouldReduceMotion = usePrefersReducedMotion()
+
+  // 保存成功 2.5s 自动归零，与画布卡片及全局顶栏保持同一口径（unsaved 不归零）
+  const applyDisplaySaveStatus = useTransientSaveStatus(setDisplaySaveStatus)
+  const handleQueueStatusChange = useCallback(
+    (next: SaveStatus) => {
+      applyDisplaySaveStatus(next)
+      onSaveStatusChange?.(next)
+    },
+    [applyDisplaySaveStatus, onSaveStatusChange]
+  )
 
   const draftRef = useRef(draft)
   draftRef.current = draft
@@ -80,11 +93,11 @@ export function ZenFocusEditor({
   /**
    * 落盘走保存队列（issue #8）：在途时不丢弃后续草稿，回来补发一笔；防抖与卸载兜底也在队列里。
    */
-  const { request: requestSave, flush: flushSave, resetBaseline, status: queueStatus } =
+  const { request: requestSave, flush: flushSave, resetBaseline } =
     useSaveQueue<ContentDraft>({
       getSignature: getContentSignature,
       isSavable: (value) => !!value.title.trim(),
-      onStatusChange: onSaveStatusChange,
+      onStatusChange: handleQueueStatusChange,
       persist: (value) => {
         if (!workContent) return
         return onSaveContent(
@@ -127,7 +140,7 @@ export function ZenFocusEditor({
     resetBaseline(initial)
   }, [workContent, resetBaseline])
 
-  // 视口从窄切宽时自动关闭窄屏覆盖抽屉
+  // 视口从窄切宽时自动关闭窄屏 Drawer
   useEffect(() => {
     if (!isCompactZen) {
       setIsCompactHighlightsOpen(false)
@@ -146,7 +159,7 @@ export function ZenFocusEditor({
     onClose()
   }, [flushSave, onClose])
 
-  // 监听物理 Escape 键：精准守卫中文 IME、模态/下拉层、亮点击中编辑态与窄屏抽屉
+  // 监听物理 Escape 键：精准守卫中文 IME、模态/下拉层（含窄屏 HeroUI Drawer）与右侧亮点编辑态
   useEffect(() => {
     if (!isOpen) return
 
@@ -154,17 +167,11 @@ export function ZenFocusEditor({
       if (e.key !== 'Escape') return
       if (e.isComposing || e.keyCode === 229) return
 
-      // 存在可见弹窗或下拉列表（如代码块语言选择器、删除确认框）时交由对应浮层处理
+      // 存在可见弹窗、HeroUI Drawer 或下拉列表时，交由框架浮层自行处理
       if (hasVisibleOverlay()) return
 
       // 右侧正在编辑某条简历亮点时，Esc 仅交由亮点列表退出该条编辑，不关闭整个 Zen
       if (document.querySelector('.resume-version-card--editing')) return
-
-      // 窄屏下简历亮点抽屉打开时，先收起抽屉
-      if (isCompactZen && isCompactHighlightsOpen) {
-        setIsCompactHighlightsOpen(false)
-        return
-      }
 
       handleExit()
     }
@@ -173,39 +180,9 @@ export function ZenFocusEditor({
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isOpen, isCompactZen, isCompactHighlightsOpen, handleExit])
+  }, [isOpen, handleExit])
 
   if (!isOpen || !workContent) return null
-
-  const highlightsCard = (
-    <Card variant="secondary" className="zen-highlights-card">
-      <Card.Header className="zen-highlights-header">
-        <Card.Title className="zen-highlights-heading">
-          <Sparkles className="zen-highlights-icon" size={15} aria-hidden="true" />
-          简历亮点
-        </Card.Title>
-        {isCompactZen && (
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label="收起简历亮点"
-            onPress={() => setIsCompactHighlightsOpen(false)}
-          >
-            <CloseIcon width={15} height={15} aria-hidden="true" />
-          </Button>
-        )}
-      </Card.Header>
-
-      <Card.Content className="zen-highlights-body">
-        <ResumeHighlightsFeed
-          workContent={workContent}
-          session={session}
-          readOnly={readOnly}
-        />
-      </Card.Content>
-    </Card>
-  )
 
   return (
     <Surface
@@ -231,7 +208,7 @@ export function ZenFocusEditor({
               </Button>
 
               <div className="zen-writer-meta-end">
-                <SaveStatusChip saveStatus={queueStatus} />
+                <SaveStatusChip saveStatus={displaySaveStatus} />
                 {isCompactZen && (
                   <Button
                     size="sm"
@@ -239,7 +216,6 @@ export function ZenFocusEditor({
                     className="zen-highlights-trigger"
                     aria-label="展开简历亮点"
                     aria-expanded={isCompactHighlightsOpen}
-                    aria-controls="zen-highlights-panel"
                     onPress={() => setIsCompactHighlightsOpen(true)}
                   >
                     <Sparkles size={14} aria-hidden="true" />
@@ -283,30 +259,17 @@ export function ZenFocusEditor({
           </div>
         </ScrollShadow>
 
-        {/* 桌面端：与对话历史栏一致的极简折角竖条折叠把手 + 右侧可收起简历亮点栏 */}
+        {/* 桌面端：共享极简折角竖条折叠把手 + 右侧可收起简历亮点栏 */}
         {!isCompactZen && (
           <>
-            <button
-              type="button"
-              className={[
-                'zen-highlights-rail',
-                !isDesktopHighlightsOpen ? 'zen-highlights-rail--collapsed' : ''
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              aria-label={isDesktopHighlightsOpen ? '收起简历亮点' : '展开简历亮点'}
-              aria-controls="zen-highlights-panel"
-              aria-expanded={isDesktopHighlightsOpen}
-              onClick={() => setIsDesktopHighlightsOpen((prev) => !prev)}
-            >
-              <span className="zen-highlights-rail-pill" aria-hidden="true">
-                <span className="zen-highlights-rail-bar zen-highlights-rail-bar--top" />
-                <span className="zen-highlights-rail-bar zen-highlights-rail-bar--bottom" />
-              </span>
-              <span className="zen-highlights-rail-tooltip" aria-hidden="true">
-                {isDesktopHighlightsOpen ? '收起简历亮点' : '展开简历亮点'}
-              </span>
-            </button>
+            <SidebarCollapseRail
+              side="right"
+              isCollapsed={!isDesktopHighlightsOpen}
+              controlsId="zen-highlights-panel"
+              expandLabel="展开简历亮点"
+              collapseLabel="收起简历亮点"
+              onToggle={() => setIsDesktopHighlightsOpen((prev) => !prev)}
+            />
 
             <AnimatePresence initial={false}>
               {isDesktopHighlightsOpen && (
@@ -320,43 +283,37 @@ export function ZenFocusEditor({
                   exit={{ width: 0, opacity: 0 }}
                   transition={shouldReduceMotion ? INSTANT_TRANSITION : { duration: 0.26, ease: EASE_OUT_SMOOTH }}
                 >
-                  {highlightsCard}
+                  <Card variant="secondary" className="zen-highlights-card">
+                    <Card.Header className="zen-highlights-header">
+                      <Card.Title className="zen-highlights-heading">
+                        <Sparkles className="zen-highlights-icon" size={15} aria-hidden="true" />
+                        简历亮点
+                      </Card.Title>
+                    </Card.Header>
+
+                    <Card.Content className="zen-highlights-body">
+                      <ResumeHighlightsFeed
+                        workContent={workContent}
+                        session={session}
+                        readOnly={readOnly}
+                      />
+                    </Card.Content>
+                  </Card>
                 </motion.aside>
               )}
             </AnimatePresence>
           </>
         )}
 
-        {/* 窄屏 / 平板：右侧滑入覆盖层，不挤压主写作区 */}
+        {/* 窄屏 / 平板：直接复用 HeroUI Drawer（自带背板、焦点陷阱、滑入动效与 Esc 关闭） */}
         {isCompactZen && (
-          <AnimatePresence>
-            {isCompactHighlightsOpen && (
-              <>
-                <motion.div
-                  key="zen-highlights-scrim"
-                  className="zen-highlights-scrim"
-                  aria-hidden="true"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={shouldReduceMotion ? INSTANT_TRANSITION : { duration: 0.18 }}
-                  onClick={() => setIsCompactHighlightsOpen(false)}
-                />
-                <motion.aside
-                  id="zen-highlights-panel"
-                  key="zen-highlights-drawer"
-                  className="zen-highlights-drawer"
-                  aria-label="简历亮点栏"
-                  initial={{ x: '100%' }}
-                  animate={{ x: 0 }}
-                  exit={{ x: '100%' }}
-                  transition={shouldReduceMotion ? INSTANT_TRANSITION : { duration: 0.24, ease: EASE_OUT_SMOOTH }}
-                >
-                  {highlightsCard}
-                </motion.aside>
-              </>
-            )}
-          </AnimatePresence>
+          <ResumeDescriptionDrawer
+            isOpen={isCompactHighlightsOpen}
+            workContent={workContent}
+            session={session}
+            readOnly={readOnly}
+            onClose={() => setIsCompactHighlightsOpen(false)}
+          />
         )}
       </div>
     </Surface>

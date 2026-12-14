@@ -55,7 +55,7 @@ describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域
   beforeEach(() => {
     vi.restoreAllMocks()
     clearMilkdownEditorCache()
-    // 伴随栏的简历亮点来自服务端接口（迁移后不再读 supplementary_notes 里的历史版本）
+    // 简历亮点栏数据来自服务端接口（迁移后不再读 supplementary_notes 里的历史版本）
     mocked.resumeHighlights.mockResolvedValue([
       {
         id: 1,
@@ -312,16 +312,17 @@ describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域
 
       // 窄屏默认收起，不渲染桌面侧栏与折角把手
       expect(screen.queryByLabelText('简历亮点栏')).not.toBeInTheDocument()
-      expect(document.querySelector('.zen-highlights-rail')).toBeNull()
+      expect(document.querySelector('.sidebar-collapse-rail')).toBeNull()
 
-      // 点击轻按钮滑出抽屉
+      // 点击轻按钮打开复用的 HeroUI Drawer
       fireEvent.click(screen.getByRole('button', { name: '展开简历亮点' }))
-      expect(await screen.findByLabelText('简历亮点栏')).toBeInTheDocument()
+      const drawer = await screen.findByRole('dialog', { name: '简历亮点提炼抽屉' })
+      expect(drawer).toBeInTheDocument()
 
-      // 第一次 Esc 仅收起抽屉，不关闭 Zen
-      fireEvent.keyDown(window, { key: 'Escape' })
+      // 第一次 Esc 交由 HeroUI Drawer 关闭抽屉，不退出 Zen
+      fireEvent.keyDown(drawer, { key: 'Escape' })
       await waitFor(() => {
-        expect(screen.queryByLabelText('简历亮点栏')).not.toBeInTheDocument()
+        expect(screen.queryByRole('dialog', { name: '简历亮点提炼抽屉' })).not.toBeInTheDocument()
       })
       expect(handleClose).not.toHaveBeenCalled()
 

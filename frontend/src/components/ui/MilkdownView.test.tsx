@@ -41,6 +41,17 @@ describe('MilkdownView Markdown 渲染组件', () => {
 
     expect(screen.getByText('暂无背景与难点')).toBeInTheDocument()
   })
+
+  it('只读代码块对别名语言（如 mysql）自动归一化高亮，纯文本别名（txt）不显示冗余语言标签', () => {
+    const { container } = render(
+      <MilkdownView content={'```mysql\nSELECT id FROM users;\n```\n\n```txt\nplain text\n```'} />
+    )
+    const pres = container.querySelectorAll('pre')
+    expect(pres).toHaveLength(2)
+    expect(pres[0]).toHaveAttribute('data-language', 'SQL')
+    expect(pres[0].querySelector('.hljs-keyword')).toBeInTheDocument()
+    expect(pres[1]).not.toHaveAttribute('data-language')
+  })
 })
 
 describe('MilkdownEditor 写时渲染编辑器（渲染状态下直接编辑）', () => {
