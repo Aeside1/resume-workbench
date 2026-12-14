@@ -7,6 +7,7 @@ import type { Session } from '../../session'
 import { toast } from '../../components/ui/Toast'
 import { MilkdownView, MilkdownEditor, clearMilkdownEditorCache } from '../../components/ui/MilkdownView'
 import { LIST_ITEM_EXIT_TRANSITION, LIST_ITEM_TRANSITION } from '../motion'
+import { hasVisibleOverlay } from '../overlayGuard'
 import { ReferenceBlockedModal } from '../ReferenceBlockedModal'
 
 export type ResumeHighlightsFeedProps = {
@@ -117,10 +118,25 @@ export function ResumeHighlightsFeed({
     scheduleSave(highlightId, { content })
   }
 
-  const handleFinishEditing = () => {
+  const handleFinishEditing = useCallback(() => {
     void flushPending()
     setEditingId(null)
-  }
+  }, [flushPending])
+
+  // 亮点编辑态按 Esc 先保存并退出该条亮点编辑，阻止外层 Zen / 抽屉被连带关闭
+  useEffect(() => {
+    if (editingId === null) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (e.isComposing || e.keyCode === 229) return
+      if (hasVisibleOverlay()) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      handleFinishEditing()
+    }
+    window.addEventListener('keydown', handleKeyDown, true)
+    return () => window.removeEventListener('keydown', handleKeyDown, true)
+  }, [editingId, handleFinishEditing])
 
   const handleAddHighlight = async () => {
     if (!workContent) return

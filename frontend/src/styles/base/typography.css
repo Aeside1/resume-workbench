@@ -120,6 +120,27 @@
 }
 
 /* 代码块语法高亮（lowlight / hljs）：仅读 styles.css Theme Tokens，全面适配浅/深色 */
+.markdown-body-render pre[data-language],
+.cc-md pre[data-language] {
+  position: relative;
+  padding-top: 2.1em;
+}
+
+.markdown-body-render pre[data-language]::before,
+.cc-md pre[data-language]::before {
+  content: attr(data-language);
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--muted);
+  user-select: none;
+  pointer-events: none;
+}
+
 .markdown-body-render pre code,
 .cc-md pre code {
   background: transparent;

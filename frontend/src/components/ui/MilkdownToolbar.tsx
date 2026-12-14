@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react'
-import { Button, Separator, Tooltip } from '@heroui/react'
+import { Button, ListBox, ListBoxItem, Select, Separator, Tooltip } from '@heroui/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   BetweenHorizontalEnd,
@@ -7,6 +7,7 @@ import {
   BetweenVerticalEnd,
   BetweenVerticalStart,
   Bold,
+  ChevronDown,
   Code,
   Columns3,
   Eye,
@@ -31,6 +32,7 @@ import {
 } from 'lucide-react'
 import type { Editor } from '@tiptap/core'
 import { DISCLOSURE_TRANSITION } from '../../features/motion'
+import { CODE_BLOCK_LANGUAGES, normalizeCodeLanguage } from './markdownRenderer'
 
 export interface MilkdownToolbarProps {
   editor: Editor | null
@@ -87,17 +89,23 @@ export function MilkdownToolbar({
   }
 
   const inTable = !isSourceMode && editor.isActive('table')
+  const inCodeBlock = !isSourceMode && editor.isActive('codeBlock')
+  const rawCodeLang = inCodeBlock
+    ? (editor.getAttributes('codeBlock').language as string | null | undefined)
+    : undefined
+  const activeCodeLang = normalizeCodeLanguage(rawCodeLang)
+  const hasPresetCodeLang = CODE_BLOCK_LANGUAGES.some((item) => item.id === activeCodeLang)
 
   return (
     <div
       className={`milkdown-toolbar-stack ${className}`.trim()}
-      onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
     >
       <div
         className="milkdown-toolbar"
         role="toolbar"
         aria-label="Markdown 格式工具栏"
+        onMouseDown={(e) => e.preventDefault()}
       >
         {/* 撤销 / 重做 */}
         <div className="milkdown-toolbar-group">
@@ -293,7 +301,10 @@ export function MilkdownToolbar({
             exit={{ height: 0, opacity: 0 }}
             transition={DISCLOSURE_TRANSITION}
           >
-            <div className="milkdown-table-bar-inner">
+            <div
+              className="milkdown-table-bar-inner"
+              onMouseDown={(e) => e.preventDefault()}
+            >
               <span className="milkdown-table-bar-label">
                 <Table size={13} aria-hidden="true" />
                 <span>表格</span>
@@ -358,6 +369,79 @@ export function MilkdownToolbar({
                   onPress={() => editor.chain().focus().deleteTable().run()}
                 >
                   <Trash2 size={14} aria-hidden="true" />
+                </ToolbarButton>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 代码块上下文操作条：仅当光标位于代码块内时展开，支持切换高亮语言 */}
+      <AnimatePresence initial={false}>
+        {inCodeBlock && (
+          <motion.div
+            key="codeblock-context-bar"
+            className="milkdown-table-bar milkdown-code-bar"
+            role="toolbar"
+            aria-label="代码块操作条"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={DISCLOSURE_TRANSITION}
+          >
+            <div className="milkdown-table-bar-inner">
+              <span className="milkdown-table-bar-label">
+                <SquareCode size={13} aria-hidden="true" />
+                <span>代码块</span>
+              </span>
+
+              <Select
+                aria-label="代码块语言"
+                className="milkdown-code-lang-select"
+                selectedKey={activeCodeLang}
+                onSelectionChange={(key) => {
+                  if (key === null) return
+                  const nextKey = String(key)
+                  editor
+                    .chain()
+                    .focus()
+                    .updateAttributes('codeBlock', {
+                      language: nextKey === 'plaintext' ? null : nextKey
+                    })
+                    .run()
+                }}
+              >
+                <Select.Trigger className="milkdown-code-lang-trigger">
+                  <Select.Value />
+                  <Select.Indicator>
+                    <ChevronDown size={13} aria-hidden="true" />
+                  </Select.Indicator>
+                </Select.Trigger>
+                <Select.Popover className="milkdown-code-lang-popover">
+                  <ListBox aria-label="编程语言列表">
+                    {!hasPresetCodeLang && activeCodeLang && (
+                      <ListBoxItem id={activeCodeLang} textValue={activeCodeLang}>
+                        {activeCodeLang}
+                      </ListBoxItem>
+                    )}
+                    {CODE_BLOCK_LANGUAGES.map((lang) => (
+                      <ListBoxItem key={lang.id} id={lang.id} textValue={lang.label}>
+                        {lang.label}
+                      </ListBoxItem>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+
+              <div
+                className="milkdown-toolbar-group"
+                onMouseDown={(e) => e.preventDefault()}
+              >
+                <ToolbarButton
+                  title="转为正文段落"
+                  onPress={() => editor.chain().focus().toggleCodeBlock().run()}
+                >
+                  <Pilcrow size={14} aria-hidden="true" />
                 </ToolbarButton>
               </div>
             </div>

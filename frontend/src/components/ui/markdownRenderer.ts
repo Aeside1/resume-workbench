@@ -2,6 +2,51 @@ import MarkdownIt from 'markdown-it'
 import markdownItMark from 'markdown-it-mark'
 import { common, createLowlight } from 'lowlight'
 
+/** 编辑器可选的常用代码块编程语言（与 lowlight common 集合保持一致） */
+export const CODE_BLOCK_LANGUAGES = [
+  { id: 'plaintext', label: '纯文本', aliases: ['text', 'txt', 'plain'] },
+  { id: 'typescript', label: 'TypeScript', aliases: ['ts', 'tsx'] },
+  { id: 'javascript', label: 'JavaScript', aliases: ['js', 'jsx', 'mjs', 'cjs'] },
+  { id: 'python', label: 'Python', aliases: ['py'] },
+  { id: 'go', label: 'Go', aliases: ['golang'] },
+  { id: 'rust', label: 'Rust', aliases: ['rs'] },
+  { id: 'java', label: 'Java', aliases: [] },
+  { id: 'cpp', label: 'C++', aliases: ['c++', 'cc', 'cxx', 'hpp'] },
+  { id: 'c', label: 'C', aliases: ['h'] },
+  { id: 'csharp', label: 'C#', aliases: ['cs', 'c#'] },
+  { id: 'sql', label: 'SQL', aliases: ['mysql', 'postgresql', 'pgsql', 'sqlite'] },
+  { id: 'bash', label: 'Bash / Shell', aliases: ['sh', 'shell', 'zsh'] },
+  { id: 'json', label: 'JSON', aliases: [] },
+  { id: 'yaml', label: 'YAML', aliases: ['yml'] },
+  { id: 'xml', label: 'HTML / XML', aliases: ['html', 'svg'] },
+  { id: 'css', label: 'CSS', aliases: ['scss', 'less'] },
+  { id: 'markdown', label: 'Markdown', aliases: ['md'] },
+  { id: 'dockerfile', label: 'Dockerfile', aliases: ['docker'] }
+] as const
+
+/** 将代码块语言标识归一化为预设 id；不在预设中的自定义语言保持小写原样 */
+export function normalizeCodeLanguage(raw?: string | null): string {
+  const cleaned = (raw ?? '').trim().toLowerCase()
+  if (!cleaned) return 'plaintext'
+  for (const item of CODE_BLOCK_LANGUAGES) {
+    if (item.id === cleaned || (item.aliases as readonly string[]).includes(cleaned)) {
+      return item.id
+    }
+  }
+  return cleaned
+}
+
+/** 获取代码块语言右上角展示文案（纯文本返回空串不显示标签） */
+export function getCodeLanguageDisplayLabel(raw?: string | null): string {
+  const cleaned = (raw ?? '').trim().toLowerCase()
+  if (!cleaned || cleaned === 'plaintext' || cleaned === 'text' || cleaned === 'plain') {
+    return ''
+  }
+  const normalized = normalizeCodeLanguage(cleaned)
+  const preset = CODE_BLOCK_LANGUAGES.find((item) => item.id === normalized)
+  return preset ? preset.label : cleaned
+}
+
 /** 全站共享的 lowlight 常用语言集实例（只读渲染与 Tiptap 代码块共用，避免重复注册） */
 export const sharedLowlight = createLowlight(common)
 
@@ -102,8 +147,11 @@ export function createSharedMarkdownIt(options?: { enableCodeHighlight?: boolean
     highlight: enableCodeHighlight
       ? (str, lang) => {
           const highlighted = highlightCode(str, lang)
-          const langClass = lang ? ` class="hljs language-${escapeHtml(lang.trim())}"` : ' class="hljs"'
-          return `<pre><code${langClass}>${highlighted}</code></pre>`
+          const trimmedLang = (lang ?? '').trim()
+          const langClass = trimmedLang ? ` class="hljs language-${escapeHtml(trimmedLang)}"` : ' class="hljs"'
+          const displayLabel = getCodeLanguageDisplayLabel(trimmedLang)
+          const dataLangAttr = displayLabel ? ` data-language="${escapeHtml(displayLabel)}"` : ''
+          return `<pre${dataLangAttr}><code${langClass}>${highlighted}</code></pre>`
         }
       : undefined
   })

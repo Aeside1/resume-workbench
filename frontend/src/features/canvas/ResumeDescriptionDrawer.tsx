@@ -45,7 +45,7 @@ export function ResumeDescriptionDrawer({
               <div className="resume-drawer-title-row">
                 <Sparkles className="resume-drawer-title-icon" size={16} aria-hidden="true" />
                 <Drawer.Heading level={2} className="resume-drawer-heading">
-                  简历亮点提炼
+                  简历亮点
                 </Drawer.Heading>
               </div>
 

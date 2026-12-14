@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { api, isReferenceBlocked, type ExperienceGroup, type WorkContent } from '../../api'
 import type { Session } from '../../session'
 import { useToast } from '../../components/ui/Toast'
+import { clearMilkdownEditorCache } from '../../components/ui/MilkdownView'
 import { ConfirmDiscardModal } from '../ConfirmDiscardModal'
 import { OutlineNavigator } from './OutlineNavigator'
 import { FocusCanvasDocument } from './FocusCanvasDocument'
@@ -25,18 +26,9 @@ type Props = {
   onSaveStatusChange?: (status: SaveStatus) => void
   onDirtyChange?: (isDirty: boolean) => void
   onUpdateGroup?: (group: ExperienceGroup) => void
-  /** 向 AppShell 上报 Zen 展开状态与当前工作项实时标题（顶栏面包屑末级） */
-  onZenChange?: (state: ZenTopbarState) => void
-  /** 伴随栏开合由 WorkbenchShell 持有，这里只透传给 Zen */
-  isCompanionOpen?: boolean
-  /** 外壳发起的「返回画布」命令；+1 递增，由 Zen 自己执行（先 flush 再关闭） */
-  zenExitSignal?: number
-  /** 退出动画开始（外壳据此同步播放页头退场）；直接离开画布的路径不会触发（04m） */
-  onZenCloseStart?: () => void
+  /** 向外壳上报 Zen 专注区是否展开（用于切换视口锁高模式） */
+  onZenOpenChange?: (isOpen: boolean) => void
 }
-
-/** 顶栏在 Zen 展开时需要的两项语境：是否展开、当前工作项实时标题 */
-export type ZenTopbarState = { isOpen: boolean; title: string }
 
 export function FocusCanvasContainer({
   session,
@@ -45,10 +37,7 @@ export function FocusCanvasContainer({
   onSaveStatusChange,
   onDirtyChange,
   onUpdateGroup,
-  onZenChange,
-  isCompanionOpen,
-  zenExitSignal,
-  onZenCloseStart
+  onZenOpenChange
 }: Props) {
   const [currentGroup, setCurrentGroup] = useState<ExperienceGroup>(group)
   const [contents, setContents] = useState<WorkContent[]>([])
@@ -280,6 +269,8 @@ export function FocusCanvasContainer({
   const handleDeleteContent = async (item: WorkContent) => {
     try {
       await api.deleteWorkContent(session.token, item.id)
+      clearMilkdownEditorCache(`wc-${item.id}-record`)
+      clearMilkdownEditorCache(`zen-wc-${item.id}-record`)
       setContents((items) => items.filter((it) => it.id !== item.id))
       if (editingContentId === item.id) {
         setEditingContentId(null)
@@ -338,15 +329,11 @@ export function FocusCanvasContainer({
     setIsCreatingNew(false)
     setActiveDrawerWorkContentId(null)
     setZenModeWorkContentId(item.id)
-    onZenChange?.({ isOpen: true, title: item.title })
-  }
-
-  const handleZenTitleChange = (title: string) => {
-    onZenChange?.({ isOpen: true, title })
+    onZenOpenChange?.(true)
   }
 
   /**
-   * 提交关闭：卸载写作区、页头换回画布页头、解锁视口。
+   * 提交关闭：卸载写作区、恢复画布页头、解锁视口。
    * 有退场动画时由动画结束回调调它，降级（减少动态效果）时同步调（04m）。
    */
   const commitCloseZenMode = useCallback(() => {
@@ -355,8 +342,8 @@ export function FocusCanvasContainer({
     setZenModeWorkContentId(null)
     setIsZenClosing(false)
     setIsCanvasReturning(true)
-    onZenChange?.({ isOpen: false, title: '' })
-  }, [zenModeWorkContentId, onZenChange])
+    onZenOpenChange?.(false)
+  }, [zenModeWorkContentId, onZenOpenChange])
 
   /**
    * 关闭 Zen（由 Zen 自己 flush 完再调）。
@@ -371,8 +358,7 @@ export function FocusCanvasContainer({
     }
     isZenClosingRef.current = true
     setIsZenClosing(true)
-    onZenCloseStart?.()
-  }, [shouldReduceMotion, commitCloseZenMode, onZenCloseStart])
+  }, [shouldReduceMotion, commitCloseZenMode])
 
   /**
    * 退出后把视窗恢复回原卡片位置。
@@ -430,8 +416,8 @@ export function FocusCanvasContainer({
     if (zenWorkContent !== null || !isZenClosingRef.current) return
     isZenClosingRef.current = false
     setIsZenClosing(false)
-    onZenChange?.({ isOpen: false, title: '' })
-  }, [zenWorkContent, onZenChange])
+    onZenOpenChange?.(false)
+  }, [zenWorkContent, onZenOpenChange])
 
   const startCreatingNewAndScroll = useCallback(() => {
     setEditingContentId(null)
@@ -486,13 +472,11 @@ export function FocusCanvasContainer({
           <ZenFocusEditor
             isOpen={true}
             workContent={zenWorkContent}
+            readOnly={readOnly}
             onClose={handleCloseZenMode}
             onSaveContent={handleSaveContent}
             onSaveStatusChange={(status) => reportSaveStatus('zen', status)}
             session={session}
-            isCompanionOpen={isCompanionOpen}
-            onTitleChange={handleZenTitleChange}
-            exitSignal={zenExitSignal}
           />
         </motion.div>
       ) : (

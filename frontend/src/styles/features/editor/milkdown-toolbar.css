@@ -93,3 +93,20 @@
   background-color: var(--surface-secondary);
   border-bottom: 1px solid var(--separator);
 }
+
+/* 代码块语言选择上下文条（复用 HeroUI Select） */
+.milkdown-code-lang-select {
+  width: 156px;
+}
+
+.milkdown-code-lang-trigger {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.milkdown-code-lang-popover {
+  max-height: 280px;
+  overflow-y: auto;
+}

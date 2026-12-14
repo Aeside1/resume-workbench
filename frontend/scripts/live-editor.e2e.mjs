@@ -258,6 +258,23 @@ try {
     assert.ok(await page.$('.milkdown-live-content table'))
   })
 
+  await check('代码块上下文操作条支持选择编程语言并实时高亮且不误收卡片', async () => {
+    await replaceText('def solve(): return 42')
+    await clickAriaButton('代码块 (```代码```)')
+    await page.waitForSelector('[role="toolbar"][aria-label="代码块操作条"]')
+    await page.click('.milkdown-code-lang-trigger')
+    await page.waitForSelector('[role="listbox"]')
+    await page.evaluate(() => {
+      const options = [...document.querySelectorAll('[role="option"]')]
+      const py = options.find(el => el.textContent?.trim() === 'Python')
+      if (!py) throw new Error('找不到 Python 选项')
+      py.click()
+    })
+    await page.waitForFunction(() => document.querySelector('.milkdown-live-content pre')?.getAttribute('data-language') === 'Python')
+    assert.ok(await page.$('.milkdown-live-content pre code.language-python .hljs-keyword'))
+    assert.ok(await page.$('#work-content-20 .work-content-edit-form'), '选择代码块语言不应意外收起卡片编辑态')
+  })
+
   await check('字段标签将焦点放到真实编辑面', async () => {
     await page.click('#wc-20-record-label')
     assert.equal(await (await field()).evaluate(el => el === document.activeElement), true)
@@ -338,6 +355,49 @@ try {
     const payload = saved.at(-1)
     assert.ok(payload, '退出编辑后应触发自动保存 PATCH')
     assert.equal(payload.detailed_record, '**技术方案** ==关键收益==')
+  })
+
+  await check('Zen 专注模式无次级顶栏、大标题与正文齐平、侧边把手折叠与 390px 窄屏抽屉不挤压写作区', async () => {
+    await clickAriaButton('展开专注模式')
+    await page.waitForSelector('.zen-focus-region')
+    assert.equal(await page.$('nav[aria-label="面包屑导航"]'), null, 'Zen 不应渲染面包屑顶栏')
+    assert.ok(await page.$('aside[aria-label="简历亮点栏"]'), '桌面端应默认展开简历亮点栏')
+
+    // 大标题与编辑器正文左边缘严格对齐
+    const leftDiff = await page.evaluate(() => {
+      const titleRect = document.querySelector('.zen-title-input')?.getBoundingClientRect()
+      const editorRect = document.querySelector('.zen-editor-wrapper .milkdown-live-content')?.getBoundingClientRect()
+      return titleRect && editorRect ? Math.abs(titleRect.left - editorRect.left) : 999
+    })
+    assert.ok(leftDiff <= 2, `大标题与正文左边缘应齐平，实测偏差 ${leftDiff}px`)
+
+    // 桌面端侧边极简折角把手收起与重新展开
+    await clickAriaButton('收起简历亮点')
+    await page.waitForFunction(() => !document.querySelector('aside[aria-label="简历亮点栏"]'))
+    await clickAriaButton('展开简历亮点')
+    await page.waitForSelector('aside[aria-label="简历亮点栏"]')
+
+    // 切至 390px 窄屏：默认收起不挤压主写作区，打开抽屉后 Esc 优先关抽屉
+    await page.setViewport({ width: 390, height: 844 })
+    await page.waitForFunction(() => !document.querySelector('aside[aria-label="简历亮点栏"]'))
+    const compactMetrics = await page.evaluate(() => ({
+      writerWidth: document.querySelector('.zen-main-writer')?.getBoundingClientRect().width ?? 0,
+      overflowX: document.documentElement.scrollWidth - window.innerWidth
+    }))
+    assert.ok(compactMetrics.writerWidth >= 320, `窄屏主写作区宽度应 >= 320px，实测 ${compactMetrics.writerWidth}px`)
+    assert.ok(compactMetrics.overflowX <= 1, `窄屏不应横向溢出，实测 ${compactMetrics.overflowX}px`)
+
+    await clickAriaButton('展开简历亮点')
+    await page.waitForSelector('.zen-highlights-drawer')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('.zen-highlights-drawer'))
+    assert.ok(await page.$('.zen-focus-region'), '窄屏关抽屉的 Esc 不应退出 Zen')
+
+    await page.setViewport({ width: 1440, height: 1100 })
+    await pause(120)
+    await clickAriaButton('退出专注')
+    await page.waitForFunction(() => !document.querySelector('.zen-focus-region'))
+    assert.ok(await page.$('#work-content-20'))
   })
 
   await check('无浏览器运行错误', async () => assert.deepEqual(errors, []))

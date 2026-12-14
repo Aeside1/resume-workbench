@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
-import { Card, ScrollShadow, Surface } from '@heroui/react'
+import { Button, Card, CloseIcon, IconChevronLeft, ScrollShadow, Surface } from '@heroui/react'
 import { Sparkles } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { EASE_OUT_SMOOTH, INSTANT_TRANSITION } from '../motion'
+import { useMediaQuery } from '../useMediaQuery'
 import { usePrefersReducedMotion } from '../usePrefersReducedMotion'
+import { hasVisibleOverlay } from '../overlayGuard'
 import type { WorkContent } from '../../api'
 import type { Session } from '../../session'
 import { MilkdownEditor } from '../../components/ui/MilkdownView'
+import { SaveStatusChip } from '../SaveStatusChip'
 import { parseSupplementaryNotes } from './supplementaryNotes'
 import { ResumeHighlightsFeed } from './ResumeHighlightsFeed'
 import {
@@ -18,41 +21,37 @@ import {
 import { useSaveQueue } from '../useSaveQueue'
 import type { SaveStatus } from '../useTransientSaveStatus'
 
+/** 窄屏分界与全站 ADR 006 保持一致：<= 1024px 时右侧简历亮点改用覆盖抽屉，绝不挤压主写作区 */
+const COMPACT_ZEN_MEDIA_QUERY = '(max-width: 1024px)'
+
 export type ZenFocusEditorProps = {
   isOpen: boolean
   workContent: WorkContent | null
+  /** 游客态只读透传给右侧简历亮点流 */
+  readOnly?: boolean
   onClose: () => void
   onSaveContent: (draft: ContentDraft, targetId: number) => Promise<void> | void
   /** 简历亮点列表直接读写服务端资源，因此写作区需要携带会话 */
   session: Session
-  /** 伴随栏开合由外壳（AppShell 顶栏插槽）持有；未接入外壳时默认展开 */
-  isCompanionOpen?: boolean
-  /** 就地编辑大标题时把实时标题上抛给顶栏面包屑末级 */
-  onTitleChange?: (title: string) => void
-  /** 把写作区的保存态上抛给外壳（顶栏 Chip 跟的是「内容有没有落盘」，issue #8） */
+  /** 把写作区的保存态同步上抛给容器汇总表（保持与画布一致的落盘反馈） */
   onSaveStatusChange?: (status: SaveStatus) => void
-  /** 外壳（顶栏返回按钮 / 面包屑中间级）发起的关闭命令，+1 递增 */
-  exitSignal?: number
 }
 
 /**
- * Zen 专注写作区（ADR 005：非模态区域展开）。
+ * Zen 专注写作区（具体经历内容的专属沉浸空间）。
  *
- * 这里只负责「写作区本身」：区域骨架、大标题、正文编辑器、伴随栏。
- * 退出入口、保存态 Chip、伴随栏开关全在 AppShell 顶栏（由 onClose /
- * onTitleChange / isCompanionOpen / exitSignal 四处接线），因此本组件不再
- * 自足——单独渲染时没有退出按钮、没有保存反馈、没有伴随栏开关。
+ * 不再叠放臃肿的次级顶栏与面包屑：
+ * - 画布左上角轻巧提供「返回经历」（与物理 Esc 共用同一条先 flush 再退出的链路）；
+ * - 右侧「简历亮点」栏在桌面端通过侧边极简折角把手丝滑折叠，窄屏下收为右侧覆盖抽屉。
  */
 export function ZenFocusEditor({
   isOpen,
   workContent,
+  readOnly = false,
   onClose,
   onSaveContent,
   session,
-  isCompanionOpen,
-  onTitleChange,
-  onSaveStatusChange,
-  exitSignal
+  onSaveStatusChange
 }: ZenFocusEditorProps) {
   const parsedData = useMemo(
     () => (workContent ? parseSupplementaryNotes(workContent.supplementary_notes) : null),
@@ -69,17 +68,17 @@ export function ZenFocusEditor({
     }
   )
 
-  // 保存态 Chip 归 AppShell 顶栏（走 onSaveStatusChange 链路），这里不再维护本地保存状态。
-  const companionOpen = isCompanionOpen ?? true
-  // 伴随栏是宽度补间，而 MotionConfig 的 reducedMotion="user" 不管宽度类值，这里显式降级（04m）
+  const isCompactZen = useMediaQuery(COMPACT_ZEN_MEDIA_QUERY)
+  const [isDesktopHighlightsOpen, setIsDesktopHighlightsOpen] = useState(true)
+  const [isCompactHighlightsOpen, setIsCompactHighlightsOpen] = useState(false)
+  // 侧栏是宽度补间，MotionConfig 的 reducedMotion="user" 不降级宽度，这里显式处理
   const shouldReduceMotion = usePrefersReducedMotion()
 
   const draftRef = useRef(draft)
   draftRef.current = draft
 
   /**
-   * 落盘走保存队列（issue #8）：与画布卡片同一份实现——在途时不丢弃后续草稿，
-   * 回来补发一笔；防抖与卸载兜底也都在队列里。
+   * 落盘走保存队列（issue #8）：在途时不丢弃后续草稿，回来补发一笔；防抖与卸载兜底也在队列里。
    */
   const { request: requestSave, flush: flushSave, resetBaseline, status: queueStatus } =
     useSaveQueue<ContentDraft>({
@@ -95,15 +94,12 @@ export function ZenFocusEditor({
       }
     })
 
-  // 顶栏保存态跟着队列走（内容有没有落盘），不再由容器的请求生命周期单方面宣告
-
   const handleTitleChange = (val: string) => {
     setDraft((prev) => {
       const updated = { ...prev, title: val }
       draftRef.current = updated
       return updated
     })
-    onTitleChange?.(val)
   }
 
   const handleRecordChange = (val: string) => {
@@ -115,10 +111,8 @@ export function ZenFocusEditor({
   }
 
   /**
-   * 上一次见到的内容 id：把「换绑到另一条工作内容」从「父级回写同一条」里区分出来。
-   * 与画布卡片（issue 13）同一口径：写作期间本地草稿才是唯一真源，
-   * 父级保存成功后以新对象回写同一条内容时不重建草稿、也不重置已落盘基准——
-   * 否则会把在途窗口里敲进去的字冲掉（那截正是 issue #8 要保住的东西）。
+   * 区分「换绑到另一条工作内容」与「父级保存回写同一条」：
+   * 写作期间本地草稿为唯一真源，父级以新对象回写同一条时不覆盖在途输入。
    */
   const lastSeenWorkContentIdRef = useRef<number | null>(null)
 
@@ -133,48 +127,85 @@ export function ZenFocusEditor({
     resetBaseline(initial)
   }, [workContent, resetBaseline])
 
-  // 输入停顿 800ms 自动保存（防抖与「在途补发」都归保存队列，这里只把最新草稿交出去）
+  // 视口从窄切宽时自动关闭窄屏覆盖抽屉
+  useEffect(() => {
+    if (!isCompactZen) {
+      setIsCompactHighlightsOpen(false)
+    }
+  }, [isCompactZen])
+
+  // 输入停顿 800ms 自动保存
   useEffect(() => {
     if (!isOpen || !workContent) return
     requestSave(draft)
   }, [draft, isOpen, workContent, requestSave])
 
-  // 退出路径统一走这里：先把最新草稿交给队列（不等结果），再关闭（ADR 005 §2.4）
+  // 退出路径统一走这里：先把最新草稿交给队列（不等结果），再关闭
   const handleExit = useCallback(() => {
     flushSave(draftRef.current)
     onClose()
   }, [flushSave, onClose])
 
-  // 监听物理 Escape 键退出专注模式
+  // 监听物理 Escape 键：精准守卫中文 IME、模态/下拉层、亮点击中编辑态与窄屏抽屉
   useEffect(() => {
     if (!isOpen) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        // 区域形态下 Zen 内已无模态层，此守卫为防御性代码：若将来有自绘弹窗
-        // 落在区域内，Esc 应交给那一层处理。
-        const hasActiveModal = !!document.querySelector('[role="dialog"]')
-        if (hasActiveModal) return
+      if (e.key !== 'Escape') return
+      if (e.isComposing || e.keyCode === 229) return
 
-        handleExit()
+      // 存在可见弹窗或下拉列表（如代码块语言选择器、删除确认框）时交由对应浮层处理
+      if (hasVisibleOverlay()) return
+
+      // 右侧正在编辑某条简历亮点时，Esc 仅交由亮点列表退出该条编辑，不关闭整个 Zen
+      if (document.querySelector('.resume-version-card--editing')) return
+
+      // 窄屏下简历亮点抽屉打开时，先收起抽屉
+      if (isCompactZen && isCompactHighlightsOpen) {
+        setIsCompactHighlightsOpen(false)
+        return
       }
+
+      handleExit()
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isOpen, handleExit])
-
-  // 外壳发起的「返回画布」命令：与 Esc 走同一条退出路径（先 flush 再关闭）
-  const handledExitSignalRef = useRef(exitSignal ?? 0)
-  useEffect(() => {
-    if (exitSignal === undefined || exitSignal === handledExitSignalRef.current) return
-    handledExitSignalRef.current = exitSignal
-    handleExit()
-  }, [exitSignal, handleExit])
+  }, [isOpen, isCompactZen, isCompactHighlightsOpen, handleExit])
 
   if (!isOpen || !workContent) return null
+
+  const highlightsCard = (
+    <Card variant="secondary" className="zen-highlights-card">
+      <Card.Header className="zen-highlights-header">
+        <Card.Title className="zen-highlights-heading">
+          <Sparkles className="zen-highlights-icon" size={15} aria-hidden="true" />
+          简历亮点
+        </Card.Title>
+        {isCompactZen && (
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            aria-label="收起简历亮点"
+            onPress={() => setIsCompactHighlightsOpen(false)}
+          >
+            <CloseIcon width={15} height={15} aria-hidden="true" />
+          </Button>
+        )}
+      </Card.Header>
+
+      <Card.Content className="zen-highlights-body">
+        <ResumeHighlightsFeed
+          workContent={workContent}
+          session={session}
+          readOnly={readOnly}
+        />
+      </Card.Content>
+    </Card>
+  )
 
   return (
     <Surface
@@ -182,11 +213,42 @@ export function ZenFocusEditor({
       role="region"
       aria-label={`专注写作区: ${draft.title || workContent.title}`}
     >
-      {/* 左右双栏巅峰对照工作区 */}
       <div className="zen-workspace">
-        {/* 左侧主写作区（伴随栏收起时独占整宽） */}
+        {/* 左侧主写作区（右侧简历亮点栏收起或窄屏下独占整宽） */}
         <ScrollShadow className="zen-main-writer" orientation="vertical" size={48}>
           <div className="zen-writer-canvas">
+            {/* 极简轻行：返回经历 + 静默保存状态 + 窄屏简历亮点入口 */}
+            <div className="zen-writer-meta">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="zen-exit-btn"
+                aria-label="退出专注"
+                onPress={handleExit}
+              >
+                <IconChevronLeft />
+                <span>返回经历</span>
+              </Button>
+
+              <div className="zen-writer-meta-end">
+                <SaveStatusChip saveStatus={queueStatus} />
+                {isCompactZen && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="zen-highlights-trigger"
+                    aria-label="展开简历亮点"
+                    aria-expanded={isCompactHighlightsOpen}
+                    aria-controls="zen-highlights-panel"
+                    onPress={() => setIsCompactHighlightsOpen(true)}
+                  >
+                    <Sparkles size={14} aria-hidden="true" />
+                    <span>简历亮点</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+
             {/* 大标题输入 */}
             <div className="zen-title-container">
               <input
@@ -200,7 +262,7 @@ export function ZenFocusEditor({
               />
             </div>
 
-            {/* 宽阔 Markdown 编辑打字画布 */}
+            {/* 沉浸 Markdown 编辑画布 */}
             <div className="zen-editor-wrapper">
               <label
                 id={`zen-editor-${workContent.id}-label`}
@@ -221,38 +283,81 @@ export function ZenFocusEditor({
           </div>
         </ScrollShadow>
 
-        {/* 右侧伴随提炼栏（带顺滑收起/展开过渡动画） */}
-        <AnimatePresence initial={false}>
-          {companionOpen && (
-            <motion.aside
-              key="zen-companion-sidebar"
-              className="zen-companion-sidebar"
-              aria-label="伴随提炼栏"
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 380, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={shouldReduceMotion ? INSTANT_TRANSITION : { duration: 0.28, ease: EASE_OUT_SMOOTH }}
+        {/* 桌面端：与对话历史栏一致的极简折角竖条折叠把手 + 右侧可收起简历亮点栏 */}
+        {!isCompactZen && (
+          <>
+            <button
+              type="button"
+              className={[
+                'zen-highlights-rail',
+                !isDesktopHighlightsOpen ? 'zen-highlights-rail--collapsed' : ''
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-label={isDesktopHighlightsOpen ? '收起简历亮点' : '展开简历亮点'}
+              aria-controls="zen-highlights-panel"
+              aria-expanded={isDesktopHighlightsOpen}
+              onClick={() => setIsDesktopHighlightsOpen((prev) => !prev)}
             >
-              <Card variant="secondary" className="zen-companion-card">
-                <Card.Header className="zen-companion-header">
-                  <Card.Title className="zen-companion-heading">
-                    <Sparkles className="zen-companion-icon" size={15} aria-hidden="true" />
-                    简历亮点提炼
-                  </Card.Title>
-                </Card.Header>
+              <span className="zen-highlights-rail-pill" aria-hidden="true">
+                <span className="zen-highlights-rail-bar zen-highlights-rail-bar--top" />
+                <span className="zen-highlights-rail-bar zen-highlights-rail-bar--bottom" />
+              </span>
+              <span className="zen-highlights-rail-tooltip" aria-hidden="true">
+                {isDesktopHighlightsOpen ? '收起简历亮点' : '展开简历亮点'}
+              </span>
+            </button>
 
-                <Card.Content className="zen-companion-body">
-                  <ScrollShadow className="zen-companion-scroll" orientation="vertical" size={32}>
-                    <ResumeHighlightsFeed
-                      workContent={workContent}
-                      session={session}
-                    />
-                  </ScrollShadow>
-                </Card.Content>
-              </Card>
-            </motion.aside>
-          )}
-        </AnimatePresence>
+            <AnimatePresence initial={false}>
+              {isDesktopHighlightsOpen && (
+                <motion.aside
+                  id="zen-highlights-panel"
+                  key="zen-highlights-sidebar"
+                  className="zen-highlights-sidebar"
+                  aria-label="简历亮点栏"
+                  initial={{ width: 0, opacity: 0 }}
+                  animate={{ width: 380, opacity: 1 }}
+                  exit={{ width: 0, opacity: 0 }}
+                  transition={shouldReduceMotion ? INSTANT_TRANSITION : { duration: 0.26, ease: EASE_OUT_SMOOTH }}
+                >
+                  {highlightsCard}
+                </motion.aside>
+              )}
+            </AnimatePresence>
+          </>
+        )}
+
+        {/* 窄屏 / 平板：右侧滑入覆盖层，不挤压主写作区 */}
+        {isCompactZen && (
+          <AnimatePresence>
+            {isCompactHighlightsOpen && (
+              <>
+                <motion.div
+                  key="zen-highlights-scrim"
+                  className="zen-highlights-scrim"
+                  aria-hidden="true"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={shouldReduceMotion ? INSTANT_TRANSITION : { duration: 0.18 }}
+                  onClick={() => setIsCompactHighlightsOpen(false)}
+                />
+                <motion.aside
+                  id="zen-highlights-panel"
+                  key="zen-highlights-drawer"
+                  className="zen-highlights-drawer"
+                  aria-label="简历亮点栏"
+                  initial={{ x: '100%' }}
+                  animate={{ x: 0 }}
+                  exit={{ x: '100%' }}
+                  transition={shouldReduceMotion ? INSTANT_TRANSITION : { duration: 0.24, ease: EASE_OUT_SMOOTH }}
+                >
+                  {highlightsCard}
+                </motion.aside>
+              </>
+            )}
+          </AnimatePresence>
+        )}
       </div>
     </Surface>
   )

@@ -17,6 +17,7 @@ import {
 import { motion } from 'framer-motion'
 import type { WorkContent } from '../../api'
 import { DISCLOSURE_TRANSITION } from '../motion'
+import { hasVisibleOverlay } from '../overlayGuard'
 import { MilkdownView, clearMilkdownEditorCache } from '../../components/ui/MilkdownView'
 import { WorkContentFormFields } from './WorkContentFormFields'
 import { useTransientSaveStatus, type SaveStatus } from '../useTransientSaveStatus'
@@ -251,11 +252,11 @@ export function WorkContentBlock({
       if (!cardRef.current || !target) return
       // 如果点击在卡片外部
       if (!cardRef.current.contains(target)) {
-        const isModal = !!(
+        const isOverlay = !!(
           target instanceof Element &&
-          (target.closest('[role="dialog"]'))
+          target.closest('[role="dialog"], [role="listbox"], [data-slot="popover-content"]')
         )
-        if (isModal) return
+        if (isOverlay) return
 
         flushSave(draftRef.current)
         onCancelEdit()
@@ -263,10 +264,11 @@ export function WorkContentBlock({
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        flushSave(draftRef.current)
-        onCancelEdit()
-      }
+      if (e.key !== 'Escape') return
+      if (e.isComposing || e.keyCode === 229) return
+      if (hasVisibleOverlay()) return
+      flushSave(draftRef.current)
+      onCancelEdit()
     }
 
     document.addEventListener('mousedown', handlePointerDownOutside)
@@ -505,6 +507,7 @@ export function WorkContentBlock({
       onConfirm={() => {
         setIsDeleteModalOpen(false)
         clearMilkdownEditorCache(`wc-${item.id}-record`)
+        clearMilkdownEditorCache(`zen-wc-${item.id}-record`)
         if (onDelete) {
           onDelete()
         } else if (onArchive) {

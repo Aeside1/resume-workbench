@@ -105,14 +105,14 @@ describe('简历亮点提炼抽屉（服务端独立记录）', () => {
     renderDrawer({ isOpen: false })
 
     expect(screen.queryByRole('dialog', { name: '简历亮点提炼抽屉' })).not.toBeInTheDocument()
-    expect(screen.queryByText('简历亮点提炼')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2, name: '简历亮点' })).not.toBeInTheDocument()
   })
 
   it('打开后从接口载入简历亮点，渲染抽屉标题、关联工作项与卡片流', async () => {
     renderDrawer()
 
     expect(screen.getByRole('dialog', { name: '简历亮点提炼抽屉' })).toBeInTheDocument()
-    expect(screen.getByText('简历亮点提炼')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: '简历亮点' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 3, name: '重构可视化拖拽画布核心渲染引擎' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '关闭抽屉' })).toBeInTheDocument()
 

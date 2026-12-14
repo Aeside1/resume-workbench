@@ -1,10 +1,27 @@
-import { Extension, markInputRule, type AnyExtension, type JSONContent } from '@tiptap/core'
+import { Extension, markInputRule, mergeAttributes, type AnyExtension, type JSONContent } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Highlight from '@tiptap/extension-highlight'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { TableKit } from '@tiptap/extension-table'
 import { Markdown, MarkdownManager } from '@tiptap/markdown'
-import { normalizeMarkdownInput, sharedLowlight } from './markdownRenderer'
+import { getCodeLanguageDisplayLabel, normalizeMarkdownInput, sharedLowlight } from './markdownRenderer'
+
+/** 在官方 CodeBlockLowlight 基础上为 `<pre>` 附加语义化语言展示标签，不引入自定义 NodeView */
+const LabeledCodeBlockLowlight = CodeBlockLowlight.extend({
+  renderHTML({ node, HTMLAttributes }) {
+    const rawLang = typeof node.attrs.language === 'string' ? node.attrs.language.trim() : ''
+    const displayLabel = getCodeLanguageDisplayLabel(rawLang)
+    const preAttrs = mergeAttributes(
+      this.options.HTMLAttributes,
+      HTMLAttributes,
+      displayLabel ? { 'data-language': displayLabel } : {}
+    )
+    const codeAttrs = rawLang
+      ? { class: `${this.options.languageClassPrefix}${rawLang}` }
+      : {}
+    return ['pre', preAttrs, ['code', codeAttrs, 0]]
+  }
+})
 
 /**
  * 适配中文紧贴输入的 mark 正则（使用零宽后行断言，绝不消费前置汉字，仅避开反斜杠转义）：
@@ -73,7 +90,7 @@ export function createTiptapExtensions(): AnyExtension[] {
       multicolor: false,
       HTMLAttributes: { class: 'md-highlight' }
     }),
-    CodeBlockLowlight.configure({
+    LabeledCodeBlockLowlight.configure({
       lowlight: sharedLowlight,
       enableTabIndentation: true,
       tabSize: 2,

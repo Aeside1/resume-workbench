@@ -170,4 +170,34 @@ describe('MilkdownToolbar Markdown 富文本工具栏', () => {
     expect(richEditor.querySelector('table')).toBeInTheDocument()
     expect(richEditor).toHaveTextContent('20k')
   })
+
+  it('光标进入代码块时展开代码块操作条，支持选择编程语言并同步 data-language 与 Markdown 围栏标识', () => {
+    const handleChange = vi.fn()
+    render(<MilkdownEditor value="def solve(): return 42" onChange={handleChange} />)
+
+    const editor = screen.getByRole('textbox')
+    fireEvent.focus(editor)
+    expect(screen.queryByRole('toolbar', { name: '代码块操作条' })).not.toBeInTheDocument()
+
+    // 转为代码块后自动展开代码块操作条
+    fireEvent.click(screen.getByRole('button', { name: '代码块 (```代码```)' }))
+    const codeBar = screen.getByRole('toolbar', { name: '代码块操作条' })
+    expect(codeBar).toBeInTheDocument()
+
+    // 打开语言选择器并选择 Python
+    const langTrigger = screen.getByRole('button', { name: /代码块语言/ })
+    fireEvent.click(langTrigger)
+    fireEvent.click(screen.getByRole('option', { name: 'Python' }))
+
+    const pre = editor.querySelector('pre')
+    expect(pre).toHaveAttribute('data-language', 'Python')
+    expect(editor.querySelector('pre code.language-python')).toBeInTheDocument()
+    expect(handleChange).toHaveBeenLastCalledWith(expect.stringContaining('```python'))
+
+    // 切回纯文本，清除语言标签与围栏语言标识
+    fireEvent.click(screen.getByRole('button', { name: /代码块语言/ }))
+    fireEvent.click(screen.getByRole('option', { name: '纯文本' }))
+    expect(editor.querySelector('pre')).not.toHaveAttribute('data-language')
+    expect(handleChange).toHaveBeenLastCalledWith(expect.not.stringContaining('```python'))
+  })
 })

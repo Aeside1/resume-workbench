@@ -1,20 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Card, Kbd } from '@heroui/react'
+import { Card } from '@heroui/react'
 import {
   ArrowRight,
   Briefcase,
   FileText,
   LayoutDashboard,
-  MessageSquare,
-  PanelRight,
-  PanelRightClose
+  MessageSquare
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { api, type ExperienceGroup, type ResumePlan } from '../api'
 import { isGuestSession, type Session } from '../session'
 import { AppShell, type AppNavItem, type AppShellMode } from './AppShell'
 import { ConfirmDiscardModal } from './ConfirmDiscardModal'
-import { FocusTopbar, type FocusBreadcrumbLevel } from './FocusTopbar'
 import { GuestBanner } from './GuestBanner'
 import { WorkAreaHeader } from './WorkAreaHeader'
 import { ConversationWorkspace } from './conversation/ConversationWorkspace'
@@ -29,7 +26,7 @@ import { ExperienceHubPanel } from './hub/ExperienceHubPanel'
 import { GuestPlanGate } from './plans/GuestPlanGate'
 import { PlanEditor } from './plans/PlanEditor'
 import { PlanHubPanel } from './plans/PlanHubPanel'
-import { FocusCanvasContainer, type ZenTopbarState } from './canvas/FocusCanvasContainer'
+import { FocusCanvasContainer } from './canvas/FocusCanvasContainer'
 import type { SaveStatus } from './useTransientSaveStatus'
 import { CONTENT_SETTLE_FROM, CONTENT_SETTLE_TO, CONTENT_SETTLE_TRANSITION } from './motion'
 import { ToastProvider, toast } from '../components/ui/Toast'
@@ -80,16 +77,8 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
       })
       .catch(() => {})
   }, [isGuest, session.token])
-  // 展开专注后页头由内容区自己渲染（FocusTopbar，04k）：
-  // 工作项实时标题、伴随栏开合、关闭命令（计数下行）均由外壳持有。
-  const [zen, setZen] = useState<ZenTopbarState>({ isOpen: false, title: '' })
-  const [isCompanionOpen, setIsCompanionOpen] = useState(true)
-  const [zenExitSignal, setZenExitSignal] = useState(0)
-  // 退出动画进行中（04m）：页头跟着写作区一起淡出，动画结束由容器提交关闭
-  const [isFocusExiting, setIsFocusExiting] = useState(false)
-  // 「从关到开」那一次才重置伴随栏；否则标题每敲一个字都会调用 onZenChange
-  // 并把用户刚收起的伴随栏重新展开。
-  const zenOpenRef = useRef(false)
+  // 专注写作区是否展开：仅用于切换外壳视口锁高模式，Zen 内部自足（不再挂次级顶栏）
+  const [isZenOpen, setIsZenOpen] = useState(false)
 
   // 脏判据修正（issue 12 D1）：所有离开路径都要读「当前」值，而 setState 是异步的，
   // 因此同时写入 ref，避免用陈旧闭包值误弹「放弃修改」确认框。
@@ -100,11 +89,7 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
   }, [])
 
   const resetZenState = useCallback(() => {
-    setZen({ isOpen: false, title: '' })
-    setIsFocusExiting(false)
-    // 这两条离开路径直接卸载画布，不会下发 isOpen:false，所以开合跟踪要在这里显式归零，
-    // 否则下次展开专注时伴随栏不会按「新会话」的约定重新展开。
-    zenOpenRef.current = false
+    setIsZenOpen(false)
     updateCanvasDirty(false)
   }, [updateCanvasDirty])
 
@@ -167,22 +152,9 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
     commitNavChange(nextView)
   }, [commitNavChange])
 
-  // FocusCanvasContainer 上报专注展开状态与（就地编辑中的）工作项实时标题
-  const handleZenChange = useCallback(({ isOpen, title }: ZenTopbarState) => {
-    if (isOpen && !zenOpenRef.current) setIsCompanionOpen(true)
-    if (!isOpen) setIsFocusExiting(false)
-    zenOpenRef.current = isOpen
-    setZen({ isOpen, title })
+  const handleZenOpenChange = useCallback((open: boolean) => {
+    setIsZenOpen(open)
   }, [])
-
-  // 退出动画开始（容器上报）：页头与写作区一起淡出（04m）。
-  // 直接离开画布的路径（面包屑第 1 级 / 顶栏导航）不触发它——那块交给外壳自己的视图切换动画。
-  const handleZenCloseStart = useCallback(() => setIsFocusExiting(true), [])
-
-  // 面包屑中间级 / 顶栏返回按钮 = 从 Zen 回到画布。
-  // 关闭命令下发给 Zen 自身（与 Esc 同一条 handleExit 路径，先 flush 再关），
-  // 而不是由外壳直接卸载，否则会绕过 flush 保存（ADR 005 §2.4）。
-  const handleBackToCanvas = useCallback(() => setZenExitSignal((n) => n + 1), [])
 
   const handleOpenSettings = useCallback(() => {
     if (isGuest) {
@@ -236,39 +208,10 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
     }
   ]
 
-  const isFocusOpen = view === 'experiences' && stage === 'expanded' && zen.isOpen
+  const isFocusOpen = view === 'experiences' && stage === 'expanded' && isZenOpen
   const isWorkspaceOpen = stage === 'expanded'
   const shellMode: AppShellMode =
     view === 'conversation' ? 'conversation' : stage === 'hub' ? 'hub' : 'workspace'
-
-  // 专注页头（内容区自带）的面包屑：经历内容 / <分组名> / <工作项标题>；末级不可点且实时更新。
-  const focusTrail: FocusBreadcrumbLevel[] = activeExperience
-    ? [
-        { label: '经历内容', onPress: handleExitFocus },
-        { label: activeExperience.name, onPress: handleBackToCanvas },
-        { label: zen.title.trim() || '未命名工作项' }
-      ]
-    : [{ label: '经历内容' }]
-
-  const focusActions = isFocusOpen ? (
-    <>
-      <span className="focus-esc-hint">
-        <Kbd>Esc</Kbd>
-        <span>退出专注</span>
-      </span>
-      <Button
-        size="sm"
-        variant={isCompanionOpen ? 'secondary' : 'ghost'}
-        aria-label={isCompanionOpen ? '收起伴随栏' : '展开伴随栏'}
-        onPress={() => setIsCompanionOpen((prev) => !prev)}
-      >
-        {isCompanionOpen
-          ? <PanelRightClose size={14} aria-hidden="true" />
-          : <PanelRight size={14} aria-hidden="true" />}
-        <span>{isCompanionOpen ? '收起伴随栏' : '展开伴随栏'}</span>
-      </Button>
-    </>
-  ) : undefined
 
   return (
     <ToastProvider>
@@ -312,18 +255,8 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
           {view === 'experiences' && (
             isWorkspaceOpen && activeExperience ? (
               <>
-                {/* 展开专注时页头换成专注页头（面包屑 + 保存态 + 场景动作），
-                    与画布页头是「二选一」而不是叠加——一屏只有一条页头（04k） */}
-                {isFocusOpen ? (
-                  <FocusTopbar
-                    trail={focusTrail}
-                    backLabel="返回画布"
-                    onBack={handleBackToCanvas}
-                    saveStatus={saveStatus}
-                    actions={focusActions}
-                    isExiting={isFocusExiting}
-                  />
-                ) : (
+                {/* 展开专注后由 Zen 自己承接极简返回与保存态，不再叠放次级顶栏 */}
+                {!isFocusOpen && (
                   <WorkAreaHeader
                     backLabel="返回经历内容"
                     onBack={handleExitFocus}
@@ -337,10 +270,7 @@ export function WorkbenchShell({ session, onLogout, onRequestAuth }: Props) {
                   onSaveStatusChange={setSaveStatus}
                   onDirtyChange={updateCanvasDirty}
                   onUpdateGroup={setActiveExperience}
-                  onZenChange={handleZenChange}
-                  isCompanionOpen={isCompanionOpen}
-                  zenExitSignal={zenExitSignal}
-                  onZenCloseStart={handleZenCloseStart}
+                  onZenOpenChange={handleZenOpenChange}
                 />
               </>
             ) : (

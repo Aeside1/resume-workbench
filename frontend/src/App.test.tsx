@@ -272,37 +272,30 @@ describe('认证后的工作台（2.0 顶栏导航与默认对话页）', () => 
     fireEvent.click(screen.getByRole('button', { name: '展开专注模式' }))
     const zenRegion = await screen.findByRole('region', { name: /专注写作区: 第一项/ })
 
-    // 关键断言：全局顶栏导航常驻，内容区页头换成专注页头而不是叠加两条
+    // 关键断言：全局顶栏导航常驻，Zen 展开后移除次级顶栏与面包屑，内部以轻巧「退出专注」和侧边折叠把手自足
     expect(screen.getByRole('navigation', { name: '主导航' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '返回经历内容' })).not.toBeInTheDocument()
-    const breadcrumb = screen.getByRole('navigation', { name: '面包屑导航' })
-    expect(within(breadcrumb).getByText('平台项目')).toBeInTheDocument()
-    expect(within(breadcrumb).getByText('第一项')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '返回画布' })).toBeInTheDocument()
-
-    // 就地编辑大标题 → 页头末级实时更新（ADR 005 §2.3）
-    fireEvent.change(within(zenRegion).getByLabelText('工作项大标题'), { target: { value: '第一项（改）' } })
-    await waitFor(() => expect(within(breadcrumb).getByText('第一项（改）')).toBeInTheDocument())
-
-    fireEvent.click(screen.getByRole('button', { name: '收起伴随栏' }))
-    await waitFor(() => expect(screen.queryByLabelText('伴随提炼栏')).not.toBeInTheDocument())
-    fireEvent.change(within(zenRegion).getByLabelText('工作项大标题'), { target: { value: '第一项（再改）' } })
-    expect(screen.queryByLabelText('伴随提炼栏')).not.toBeInTheDocument()
-
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.getByRole('region', { name: /专注写作区/ })).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: '面包屑导航' })).toBeInTheDocument()
-
-    await waitFor(() => expect(screen.queryByRole('region', { name: /专注写作区/ })).not.toBeInTheDocument())
     expect(screen.queryByRole('navigation', { name: '面包屑导航' })).not.toBeInTheDocument()
+    expect(within(zenRegion).getByRole('button', { name: '退出专注' })).toBeInTheDocument()
+
+    // 就地编辑大标题，右侧通过侧边极简把手收起简历亮点栏后不因输入重新弹开
+    fireEvent.change(within(zenRegion).getByLabelText('工作项大标题'), { target: { value: '第一项（改）' } })
+    fireEvent.click(within(zenRegion).getByRole('button', { name: '收起简历亮点' }))
+    await waitFor(() => expect(screen.queryByLabelText('简历亮点栏')).not.toBeInTheDocument())
+    fireEvent.change(within(zenRegion).getByLabelText('工作项大标题'), { target: { value: '第一项（再改）' } })
+    expect(screen.queryByLabelText('简历亮点栏')).not.toBeInTheDocument()
+
+    // Esc 退出后回到经历画布
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('region', { name: /专注写作区/ })).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: '返回经历内容' })).toBeInTheDocument()
 
+    // 再次展开后点击画布内「退出专注」按钮同样平滑返回画布
     fireEvent.click(screen.getByRole('button', { name: '展开专注模式' }))
-    await screen.findByRole('region', { name: /专注写作区/ })
-    fireEvent.click(within(screen.getByRole('navigation', { name: '面包屑导航' })).getByRole('link', { name: '经历内容' }))
-
-    expect(screen.queryByRole('region', { name: /专注写作区/ })).not.toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('heading', { name: '经历分组' })).toBeInTheDocument())
+    const zenRegion2 = await screen.findByRole('region', { name: /专注写作区/ })
+    fireEvent.click(within(zenRegion2).getByRole('button', { name: '退出专注' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: /专注写作区/ })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: '返回经历内容' })).toBeInTheDocument()
   })
 
   it('在画布有未保存编辑时点击顶栏导航触发确认，取消留在本页、确认后离开', async () => {

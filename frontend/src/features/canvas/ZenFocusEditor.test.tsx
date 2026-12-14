@@ -91,15 +91,14 @@ describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域
       />
     )
 
-    // 1. 区域形态：不再是 dialog 全屏浮层，而是一个带 aria-label 的 region。
-    //    退出按钮、面包屑、保存态 Chip 已整体移到 AppShell 顶栏，区域内不再自渲染。
+    // 1. 区域形态：不再有模态层与臃肿面包屑顶栏；内部轻巧提供「退出专注」与侧边折叠把手
     expect(
       screen.getByRole('region', { name: /专注写作区: 重构可视化拖拽画布核心渲染引擎/ })
     ).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '退出全屏' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '收起伴随栏' })).not.toBeInTheDocument()
-    expect(screen.queryByText('已自动保存')).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: '面包屑导航' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '退出专注' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '收起简历亮点' })).toBeInTheDocument()
 
     // 2. 左侧主写作区大标题输入与正文
     const titleInput = screen.getByLabelText('工作项大标题')
@@ -110,36 +109,43 @@ describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域
     expect(editorBox).toBeInTheDocument()
     expect(editorBox).toHaveTextContent('旧渲染器全量 re-render 导致大页面卡顿')
 
-    // 3. 右侧伴随提炼栏改装为 HeroUI Card（Card.Title 即 h3，标题层级不变），简历亮点卡片流仍在
-    const companionSidebar = screen.getByLabelText('伴随提炼栏')
-    expect(companionSidebar).toBeInTheDocument()
+    // 3. 右侧简历亮点栏为 HeroUI Card，标题统一为「简历亮点」，不再多套多余 ScrollShadow
+    const highlightsSidebar = screen.getByLabelText('简历亮点栏')
+    expect(highlightsSidebar).toBeInTheDocument()
     expect(
-      within(companionSidebar).getByRole('heading', { level: 3, name: '简历亮点提炼' })
+      within(highlightsSidebar).getByRole('heading', { level: 3, name: '简历亮点' })
     ).toBeInTheDocument()
-    expect(await within(companionSidebar).findByText('技术深度版')).toBeInTheDocument()
-    expect(within(companionSidebar).getByText('业务成效版')).toBeInTheDocument()
-    expect(companionSidebar.querySelector('.zen-companion-card')).not.toBeNull()
+    expect(await within(highlightsSidebar).findByText('技术深度版')).toBeInTheDocument()
+    expect(within(highlightsSidebar).getByText('业务成效版')).toBeInTheDocument()
+    expect(highlightsSidebar.querySelector('.zen-highlights-card')).not.toBeNull()
+    expect(highlightsSidebar.querySelector('.zen-companion-scroll')).toBeNull()
   })
 
-  it('就地编辑大标题时把实时标题上抛给外壳（顶栏面包屑末级）', () => {
-    const handleTitleChange = vi.fn()
+  it('点击画布左上「退出专注」按钮与 Esc 走同一条退出路径（先 flush 再关闭）', () => {
+    const handleClose = vi.fn()
+    const handleSaveContent = vi.fn().mockResolvedValue(undefined)
 
     render(
       <ZenFocusEditor
         isOpen={true}
         workContent={mockWorkContent}
-        onClose={vi.fn()}
-        onSaveContent={vi.fn()}
+        onClose={handleClose}
+        onSaveContent={handleSaveContent}
         session={session}
-        onTitleChange={handleTitleChange}
       />
     )
 
     fireEvent.change(screen.getByLabelText('工作项大标题'), {
-      target: { value: '重构渲染引擎（区域展开版）' }
+      target: { value: '点击返回经历前的未决修改' }
     })
 
-    expect(handleTitleChange).toHaveBeenCalledWith('重构渲染引擎（区域展开版）')
+    fireEvent.click(screen.getByRole('button', { name: '退出专注' }))
+
+    expect(handleSaveContent).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '点击返回经历前的未决修改' }),
+      101
+    )
+    expect(handleClose).toHaveBeenCalledTimes(1)
   })
 
   it('修改工作项大标题并在 800ms 防抖后自动保存', async () => {
@@ -257,34 +263,74 @@ describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域
     }, { timeout: 2000 })
   })
 
-  it('伴随栏开合由外壳的 isCompanionOpen 决定（区域内不再自带开关）', async () => {
-    const { rerender } = render(
+  it('桌面端可通过侧边极简折角把手收起与重新展开右侧简历亮点栏', async () => {
+    render(
       <ZenFocusEditor
         isOpen={true}
         workContent={mockWorkContent}
         onClose={vi.fn()}
         onSaveContent={vi.fn()}
         session={session}
-        isCompanionOpen={true}
       />
     )
 
-    expect(screen.getByLabelText('伴随提炼栏')).toBeInTheDocument()
+    expect(screen.getByLabelText('简历亮点栏')).toBeInTheDocument()
 
-    rerender(
-      <ZenFocusEditor
-        isOpen={true}
-        workContent={mockWorkContent}
-        onClose={vi.fn()}
-        onSaveContent={vi.fn()}
-        session={session}
-        isCompanionOpen={false}
-      />
-    )
-
+    fireEvent.click(screen.getByRole('button', { name: '收起简历亮点' }))
     await waitFor(() => {
-      expect(screen.queryByLabelText('伴随提炼栏')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('简历亮点栏')).not.toBeInTheDocument()
     })
+
+    fireEvent.click(screen.getByRole('button', { name: '展开简历亮点' }))
+    expect(await screen.findByLabelText('简历亮点栏')).toBeInTheDocument()
+  })
+
+  it('窄屏（<= 1024px）默认收起简历亮点栏不挤压主写作区，打开抽屉后按 Esc 优先关抽屉不退出 Zen', async () => {
+    const origMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === '(max-width: 1024px)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    })) as unknown as typeof window.matchMedia
+
+    const handleClose = vi.fn()
+    try {
+      render(
+        <ZenFocusEditor
+          isOpen={true}
+          workContent={mockWorkContent}
+          onClose={handleClose}
+          onSaveContent={vi.fn()}
+          session={session}
+        />
+      )
+
+      // 窄屏默认收起，不渲染桌面侧栏与折角把手
+      expect(screen.queryByLabelText('简历亮点栏')).not.toBeInTheDocument()
+      expect(document.querySelector('.zen-highlights-rail')).toBeNull()
+
+      // 点击轻按钮滑出抽屉
+      fireEvent.click(screen.getByRole('button', { name: '展开简历亮点' }))
+      expect(await screen.findByLabelText('简历亮点栏')).toBeInTheDocument()
+
+      // 第一次 Esc 仅收起抽屉，不关闭 Zen
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => {
+        expect(screen.queryByLabelText('简历亮点栏')).not.toBeInTheDocument()
+      })
+      expect(handleClose).not.toHaveBeenCalled()
+
+      // 第二次 Esc 才退出 Zen
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(handleClose).toHaveBeenCalledTimes(1)
+    } finally {
+      window.matchMedia = origMatchMedia
+    }
   })
 
   it('按下物理 Escape 键退出专注模式，若有未决修改立即刷新保存', async () => {
@@ -318,7 +364,7 @@ describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域
     expect(handleClose).toHaveBeenCalledTimes(1)
   })
 
-  it('Esc 守卫：区域内有模态层（role=dialog）时不退出专注模式', () => {
+  it('Esc 守卫：存在模态层 / 下拉列表、中文输入法组合态或正在编辑右侧亮点时，均不误退 Zen', async () => {
     const handleClose = vi.fn()
 
     render(
@@ -331,52 +377,36 @@ describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域
       />
     )
 
+    // 1. 存在 dialog
     const modal = document.createElement('div')
     modal.setAttribute('role', 'dialog')
     document.body.appendChild(modal)
-
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(handleClose).not.toHaveBeenCalled()
-
     document.body.removeChild(modal)
-  })
 
-  it('外壳下发的 exitSignal 关闭命令走同一条退出路径（先 flush 再关）', () => {
-    const handleClose = vi.fn()
-    const handleSaveContent = vi.fn().mockResolvedValue(undefined)
+    // 2. 存在 listbox（例如代码块语言选择器下拉弹层）
+    const listbox = document.createElement('div')
+    listbox.setAttribute('role', 'listbox')
+    document.body.appendChild(listbox)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(handleClose).not.toHaveBeenCalled()
+    document.body.removeChild(listbox)
 
-    const { rerender } = render(
-      <ZenFocusEditor
-        isOpen={true}
-        workContent={mockWorkContent}
-        onClose={handleClose}
-        onSaveContent={handleSaveContent}
-        session={session}
-        exitSignal={0}
-      />
-    )
+    // 3. 中文 IME 组合输入态（isComposing: true）按 Esc 取消拼音候选
+    fireEvent.keyDown(window, { key: 'Escape', isComposing: true })
+    expect(handleClose).not.toHaveBeenCalled()
 
-    fireEvent.change(screen.getByLabelText('工作项大标题'), {
-      target: { value: '外壳命令关闭前的未决修改' }
+    // 4. 右侧正在编辑简历亮点时按 Esc 仅退出亮点编辑，不关闭 Zen
+    const editBtn = await screen.findByRole('button', { name: '编辑 技术深度版' })
+    fireEvent.click(editBtn)
+    expect(screen.getByRole('button', { name: '完成编辑 技术深度版' })).toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '完成编辑 技术深度版' })).not.toBeInTheDocument()
     })
-
-    // 顶栏返回按钮 / 面包屑中间级 → 外壳把计数 +1 下发
-    rerender(
-      <ZenFocusEditor
-        isOpen={true}
-        workContent={mockWorkContent}
-        onClose={handleClose}
-        onSaveContent={handleSaveContent}
-        session={session}
-        exitSignal={1}
-      />
-    )
-
-    expect(handleSaveContent).toHaveBeenCalledWith(
-      expect.objectContaining({ title: '外壳命令关闭前的未决修改' }),
-      101
-    )
-    expect(handleClose).toHaveBeenCalledTimes(1)
+    expect(handleClose).not.toHaveBeenCalled()
   })
 
   it('慢网下第一笔在途时输入的内容不会丢：停手后自己补发第二笔（与画布卡片共用同一份保存队列）', async () => {

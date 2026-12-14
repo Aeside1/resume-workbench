@@ -613,13 +613,13 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
     window.scrollTo = vi.fn()
     window.HTMLElement.prototype.scrollIntoView = scrollIntoViewMock
 
-    const handleZenChange = vi.fn()
+    const handleZenOpenChange = vi.fn()
 
     render(
       <FocusCanvasContainer
         session={mockSession}
         group={mockGroup}
-        onZenChange={handleZenChange}
+        onZenOpenChange={handleZenOpenChange}
       />
     )
 
@@ -636,23 +636,19 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
     // 验证专注写作区展开（区域角色），且画布被区域内替而非叠加
     const zenRegion = await screen.findByRole('region', { name: /专注写作区: 重构可视化拖拽画布核心渲染引擎/ })
     expect(zenRegion).toBeInTheDocument()
-    // 入场动画包裹层（04l）：页头与写作区共用同一份参数，展开时播一次
+    // 入场动画包裹层（04l）
     expect(zenRegion.closest('.zen-region-enter')).not.toBeNull()
     expect(screen.queryByText('经历大纲')).not.toBeInTheDocument()
-    // 区域形态下 Zen 里不再有模态层（旧断言找的是 role="dialog" 的全屏工作台）
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    // 向外壳上报展开状态与实时标题（顶栏三级面包屑数据来源）
-    expect(handleZenChange).toHaveBeenCalledWith({
-      isOpen: true,
-      title: '重构可视化拖拽画布核心渲染引擎'
-    })
+    // 向外壳上报展开状态（切换外壳锁高模式）
+    expect(handleZenOpenChange).toHaveBeenCalledWith(true)
 
     // 在区域内修改大标题
     const titleInput = within(zenRegion).getByLabelText('工作项大标题')
     fireEvent.change(titleInput, { target: { value: '重构渲染引擎（区域展开突破版）' } })
 
-    // 用 Esc 退出（与顶栏返回按钮、面包屑中间级走同一条先 flush 再关的路径）
+    // 用 Esc 退出（与画布内「退出专注」按钮走同一条先 flush 再关的路径）
     fireEvent.keyDown(window, { key: 'Escape' })
 
     // 验证保存 API 调用
@@ -671,7 +667,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
       expect(screen.queryByRole('region', { name: /专注写作区/ })).not.toBeInTheDocument()
     })
     expect(await screen.findByRole('heading', { level: 3, name: '重构渲染引擎（区域展开突破版）' })).toBeInTheDocument()
-    expect(handleZenChange).toHaveBeenLastCalledWith({ isOpen: false, title: '' })
+    expect(handleZenOpenChange).toHaveBeenLastCalledWith(false)
 
     // 验证退出后把视窗恢复到原卡片位置
     await waitFor(() => {
@@ -681,15 +677,14 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
     })
   })
 
-  it('外壳下发的 zenExitSignal 关闭命令同样先 flush 保存再收起区域', async () => {
-    const handleZenChange = vi.fn()
+  it('点击 Zen 内部「退出专注」按钮同样先 flush 保存再收起区域', async () => {
+    const handleZenOpenChange = vi.fn()
 
-    const { rerender } = render(
+    render(
       <FocusCanvasContainer
         session={mockSession}
         group={mockGroup}
-        onZenChange={handleZenChange}
-        zenExitSignal={0}
+        onZenOpenChange={handleZenOpenChange}
       />
     )
 
@@ -700,28 +695,22 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
 
     const zenRegion = await screen.findByRole('region', { name: /专注写作区: 设计组件库 Tree-shaking 自动化检测管线/ })
     fireEvent.change(within(zenRegion).getByLabelText('工作项大标题'), {
-      target: { value: '外壳命令关闭时的标题' }
+      target: { value: '点击返回经历时的标题' }
     })
 
-    rerender(
-      <FocusCanvasContainer
-        session={mockSession}
-        group={mockGroup}
-        onZenChange={handleZenChange}
-        zenExitSignal={1}
-      />
-    )
+    fireEvent.click(within(zenRegion).getByRole('button', { name: '退出专注' }))
 
     await waitFor(() => {
       expect(api.updateWorkContent).toHaveBeenCalledWith(
         mockSession.token,
         102,
-        expect.objectContaining({ title: '外壳命令关闭时的标题' })
+        expect.objectContaining({ title: '点击返回经历时的标题' })
       )
     })
     await waitFor(() => {
       expect(screen.queryByRole('region', { name: /专注写作区/ })).not.toBeInTheDocument()
     })
+    expect(handleZenOpenChange).toHaveBeenLastCalledWith(false)
   })
 
   it('Zen 展开本身不算脏：没输入任何内容时离开画布不触发 onDirtyChange(true)', async () => {
@@ -746,15 +735,13 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
   })
 
   it('退出专注：先落盘、退场动画动完才提交，期间重复请求不重入（04m）', async () => {
-    const handleZenChange = vi.fn()
-    const handleZenCloseStart = vi.fn()
+    const handleZenOpenChange = vi.fn()
 
     render(
       <FocusCanvasContainer
         session={mockSession}
         group={mockGroup}
-        onZenChange={handleZenChange}
-        onZenCloseStart={handleZenCloseStart}
+        onZenOpenChange={handleZenOpenChange}
       />
     )
 
@@ -772,7 +759,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
     fireEvent.change(within(zenRegion).getByLabelText('工作项大标题'), {
       target: { value: '退出前的最后一笔' }
     })
-    handleZenChange.mockClear()
+    handleZenOpenChange.mockClear()
 
     // 连按三次 Esc：只有第一次能开始关闭
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -785,32 +772,26 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
       101,
       expect.objectContaining({ title: '退出前的最后一笔' })
     )
-    // 退场开始上报一次（外壳据此把页头一起淡出），但关闭尚未提交
-    expect(handleZenCloseStart).toHaveBeenCalledTimes(1)
-    expect(handleZenChange).not.toHaveBeenCalledWith({ isOpen: false, title: '' })
+    expect(handleZenOpenChange).not.toHaveBeenCalledWith(false)
     expect(screen.getByRole('region', { name: /专注写作区/ })).toBeInTheDocument()
 
-    // 动画结束后才提交关闭，并回到画布（`.focus-canvas-swap` 是画布落位层；
-    // 它到底有没有真的播动画由真实浏览器探针负责逐帧取证）
-    await waitFor(() => expect(handleZenChange).toHaveBeenLastCalledWith({ isOpen: false, title: '' }))
+    // 动画结束后才提交关闭，并回到画布
+    await waitFor(() => expect(handleZenOpenChange).toHaveBeenLastCalledWith(false))
     await waitFor(() => expect(screen.queryByRole('region', { name: /专注写作区/ })).not.toBeInTheDocument())
     const canvasSwapNodeAfterExit = document.querySelector('.focus-canvas-swap')
     expect(canvasSwapNodeAfterExit).not.toBeNull()
     expect(canvasSwapNodeAfterExit).not.toBe(zenWrapper)
-    expect(handleZenCloseStart).toHaveBeenCalledTimes(1)
   })
 
   it('系统开启「减少动态效果」时退出既不播也不延迟：Esc 后同步提交关闭（04m）', async () => {
     stubMatchMedia(true)
-    const handleZenChange = vi.fn()
-    const handleZenCloseStart = vi.fn()
+    const handleZenOpenChange = vi.fn()
 
     render(
       <FocusCanvasContainer
         session={mockSession}
         group={mockGroup}
-        onZenChange={handleZenChange}
-        onZenCloseStart={handleZenCloseStart}
+        onZenOpenChange={handleZenOpenChange}
       />
     )
 
@@ -821,9 +802,8 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
 
     fireEvent.keyDown(window, { key: 'Escape' })
 
-    // 降级 = 不播动画、也不等：关闭在同一个事件里就提交了（不经过 onZenCloseStart 这一段）
-    expect(handleZenCloseStart).not.toHaveBeenCalled()
-    expect(handleZenChange).toHaveBeenLastCalledWith({ isOpen: false, title: '' })
+    // 降级 = 不播动画、也不等：关闭在同一个事件里就提交了
+    expect(handleZenOpenChange).toHaveBeenLastCalledWith(false)
     expect(screen.queryByRole('region', { name: /专注写作区/ })).not.toBeInTheDocument()
   })
 

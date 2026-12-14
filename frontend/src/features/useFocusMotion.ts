@@ -11,7 +11,7 @@ import { usePrefersReducedMotion } from './usePrefersReducedMotion'
 export type FocusMotionPhase = 'enter' | 'exit'
 
 /**
- * 专注页（内容区页头 + 写作区）的动效参数，两处必须共用同一份，否则两截会错开。
+ * 专注写作区的动效参数。
  *
  * - `enter`：0.22s 自下方 10px 升起淡入；
  * - `exit`：0.16s 向上 8px 淡出，**动完才提交关闭**（见 ADR 005 §2.5）；
