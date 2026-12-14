@@ -3,7 +3,7 @@ import { Button, Card, Chip, Switch } from '@heroui/react'
 import { ArrowDown, ArrowUp, Building2, FolderKanban, GripVertical, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { Reorder, useDragControls } from 'framer-motion'
 import type { PlanBlock, PlanItem } from '../../api'
-import { MilkdownView } from '../../components/ui/MilkdownView'
+import { MarkdownView } from '../../components/ui/MarkdownEditor'
 
 export type PlanBlockCardProps = {
   block: PlanBlock
@@ -226,7 +226,7 @@ function PlanReorderItemRow({
         )}
         {item.status === 'ok' && (
           <div className="plan-item-content">
-            <MilkdownView content={item.highlight_content ?? ''} placeholder="这条亮点还没有正文。" />
+            <MarkdownView content={item.highlight_content ?? ''} placeholder="这条亮点还没有正文。" />
           </div>
         )}
       </div>

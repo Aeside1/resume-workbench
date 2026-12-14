@@ -46,9 +46,9 @@
 @import "./styles/features/canvas/resume-drawer.css";
 @import "./styles/features/canvas/zen-region.css";
 
-/* 4.4 Rich-text Editor: Milkdown */
-@import "./styles/features/editor/milkdown-editor.css";
-@import "./styles/features/editor/milkdown-toolbar.css";
+/* 4.4 Rich-text Editor: Tiptap Markdown */
+@import "./styles/features/editor/markdown-editor.css";
+@import "./styles/features/editor/markdown-toolbar.css";
 
 /* 4.5 Resume Plans（简历方案列表 + 简历编排主工作面） */
 @import "./styles/features/plans/plans-hub.css";

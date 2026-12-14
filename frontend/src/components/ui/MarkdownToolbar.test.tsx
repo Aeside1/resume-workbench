@@ -1,21 +1,19 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { MilkdownEditor } from './MilkdownView'
-import { MilkdownToolbar } from './MilkdownToolbar'
-import { pasteMarkdown } from '../../test/pasteMarkdown'
+import { MarkdownEditor } from './MarkdownEditor'
 
 beforeAll(() => {
   Range.prototype.getBoundingClientRect = () => new DOMRect()
   Range.prototype.getClientRects = () => Object.assign([], { item: () => null })
 })
 
-describe('MilkdownToolbar Markdown 富文本工具栏', () => {
+describe('MarkdownToolbar Markdown 富文本工具栏', () => {
   afterEach(cleanup)
 
-  it('MilkdownEditor 默认渲染完整的 Markdown 格式工具栏', () => {
+  it('MarkdownEditor 默认渲染完整的 Markdown 格式工具栏', () => {
     render(
-      <MilkdownEditor
+      <MarkdownEditor
         value="# 初始标题"
         onChange={vi.fn()}
       />
@@ -53,7 +51,7 @@ describe('MilkdownToolbar Markdown 富文本工具栏', () => {
 
   it('showToolbar 为 false 时不渲染工具栏', () => {
     render(
-      <MilkdownEditor
+      <MarkdownEditor
         value="普通文本"
         onChange={vi.fn()}
         showToolbar={false}
@@ -66,7 +64,7 @@ describe('MilkdownToolbar Markdown 富文本工具栏', () => {
   it('点击工具栏按钮触发对应的 ProseMirror 操作命令并保持正文不被破坏', () => {
     const handleChange = vi.fn()
     render(
-      <MilkdownEditor
+      <MarkdownEditor
         value="一段测试普通文本"
         onChange={handleChange}
       />
@@ -86,14 +84,14 @@ describe('MilkdownToolbar Markdown 富文本工具栏', () => {
   })
 
   it('高亮按钮使用规范的矢量 SVG 图标，杜绝生硬突兀的文本', () => {
-    render(<MilkdownEditor value="测试文本" onChange={vi.fn()} />)
+    render(<MarkdownEditor value="测试文本" onChange={vi.fn()} />)
     const highlightBtn = screen.getByRole('button', { name: '亮点/Trade-off高亮 (==文本==)' })
     expect(highlightBtn.querySelector('svg')).toBeInTheDocument()
     expect(highlightBtn).not.toHaveTextContent('==H==')
   })
 
-  it('代码块按钮支持智能 Toggle，并可通过正文段落按钮一键还原', () => {
-    render(<MilkdownEditor value="一段测试普通文本" onChange={vi.fn()} />)
+  it('代码块按钮支持智能 Toggle，并可通过正文段落按钮一键还原', async () => {
+    render(<MarkdownEditor value="一段测试普通文本" onChange={vi.fn()} />)
     const editor = screen.getByRole('textbox')
     const codeBlockBtn = screen.getByRole('button', { name: '代码块 (```代码```)' })
     const paragraphBtn = screen.getByRole('button', { name: '正文段落' })
@@ -103,25 +101,33 @@ describe('MilkdownToolbar Markdown 富文本工具栏', () => {
 
     // 聚焦编辑器并将光标放入段落中
     fireEvent.focus(editor)
-    // 点击代码块按钮，切换为 pre / code_block
+    // 点击代码块按钮，切换为 pre / code_block（ReactNodeViewRenderer 通过微任务挂载 Portal）
     fireEvent.click(codeBlockBtn)
-    expect(editor.querySelector('pre')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(editor.querySelector('pre')).toBeInTheDocument()
+    })
 
     // 再次点击代码块按钮，一键 Toggle 还原回普通段落
     fireEvent.click(codeBlockBtn)
-    expect(editor.querySelector('pre')).not.toBeInTheDocument()
-    expect(editor.querySelector('p')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(editor.querySelector('pre')).not.toBeInTheDocument()
+      expect(editor.querySelector('p')).toBeInTheDocument()
+    })
 
     // 重新转为代码块，验证点击 P 按钮也能还原为普通段落
     fireEvent.click(codeBlockBtn)
-    expect(editor.querySelector('pre')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(editor.querySelector('pre')).toBeInTheDocument()
+    })
     fireEvent.click(paragraphBtn)
-    expect(editor.querySelector('pre')).not.toBeInTheDocument()
-    expect(editor.querySelector('p')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(editor.querySelector('pre')).not.toBeInTheDocument()
+      expect(editor.querySelector('p')).toBeInTheDocument()
+    })
   })
 
   it('点击插入表格后展开表格上下文操作条，支持增删行列与删除表格', () => {
-    render(<MilkdownEditor value="正文" onChange={vi.fn()} />)
+    render(<MarkdownEditor value="正文" onChange={vi.fn()} />)
     const editor = screen.getByRole('textbox')
     fireEvent.focus(editor)
 
@@ -151,7 +157,7 @@ describe('MilkdownToolbar Markdown 富文本工具栏', () => {
 
   it('支持切换 Markdown 源码模式与切回即时渲染并保持内容同步', () => {
     const handleChange = vi.fn()
-    render(<MilkdownEditor value="**旧文案**" onChange={handleChange} />)
+    render(<MarkdownEditor value="**旧文案**" onChange={handleChange} />)
 
     const toggleBtn = screen.getByRole('button', { name: '切换到 Markdown 源码' })
     fireEvent.click(toggleBtn)
@@ -171,33 +177,35 @@ describe('MilkdownToolbar Markdown 富文本工具栏', () => {
     expect(richEditor).toHaveTextContent('20k')
   })
 
-  it('光标进入代码块时展开代码块操作条，支持选择编程语言并同步 data-language 与 Markdown 围栏标识', () => {
+  it('代码块右上角直接提供语言下拉选择器，切换语言实时高亮并同步 Markdown 围栏标识', async () => {
     const handleChange = vi.fn()
-    render(<MilkdownEditor value="def solve(): return 42" onChange={handleChange} />)
+    render(<MarkdownEditor value="def solve(): return 42" onChange={handleChange} />)
 
     const editor = screen.getByRole('textbox')
     fireEvent.focus(editor)
+
+    // 转为代码块后，右上角直接挂载语言下拉选择器（顶部不再展开多余的代码块操作条）
+    fireEvent.click(screen.getByRole('button', { name: '代码块 (```代码```)' }))
     expect(screen.queryByRole('toolbar', { name: '代码块操作条' })).not.toBeInTheDocument()
 
-    // 转为代码块后自动展开代码块操作条
-    fireEvent.click(screen.getByRole('button', { name: '代码块 (```代码```)' }))
-    const codeBar = screen.getByRole('toolbar', { name: '代码块操作条' })
-    expect(codeBar).toBeInTheDocument()
+    const langTrigger = await screen.findByRole('button', { name: /代码块语言/ })
+    expect(langTrigger.closest('.md-codeblock-node')).not.toBeNull()
 
-    // 打开语言选择器并选择 Python
-    const langTrigger = screen.getByRole('button', { name: /代码块语言/ })
+    // 打开右上角语言选择器并选择 Python
     fireEvent.click(langTrigger)
     fireEvent.click(screen.getByRole('option', { name: 'Python' }))
 
-    const pre = editor.querySelector('pre')
-    expect(pre).toHaveAttribute('data-language', 'Python')
-    expect(editor.querySelector('pre code.language-python')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(editor.querySelector('pre code.language-python')).toBeInTheDocument()
+    })
     expect(handleChange).toHaveBeenLastCalledWith(expect.stringContaining('```python'))
 
-    // 切回纯文本，清除语言标签与围栏语言标识
+    // 切回纯文本，清除围栏语言标识
     fireEvent.click(screen.getByRole('button', { name: /代码块语言/ }))
     fireEvent.click(screen.getByRole('option', { name: '纯文本' }))
-    expect(editor.querySelector('pre')).not.toHaveAttribute('data-language')
+    await waitFor(() => {
+      expect(editor.querySelector('pre code.language-python')).not.toBeInTheDocument()
+    })
     expect(handleChange).toHaveBeenLastCalledWith(expect.not.stringContaining('```python'))
   })
 })

@@ -1,13 +1,15 @@
 import { Extension, markInputRule, mergeAttributes, type AnyExtension, type JSONContent } from '@tiptap/core'
+import { ReactNodeViewRenderer } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Highlight from '@tiptap/extension-highlight'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { TableKit } from '@tiptap/extension-table'
 import { Markdown, MarkdownManager } from '@tiptap/markdown'
+import { CodeBlockNodeView } from './CodeBlockNodeView'
 import { getCodeLanguageDisplayLabel, normalizeMarkdownInput, sharedLowlight } from './markdownRenderer'
 
-/** 在官方 CodeBlockLowlight 基础上为 `<pre>` 附加语义化语言展示标签，不引入自定义 NodeView */
-const LabeledCodeBlockLowlight = CodeBlockLowlight.extend({
+/** 在官方 CodeBlockLowlight 基础上挂载 ReactNodeViewRenderer，提供右上角语言下拉选择器 */
+const InteractiveCodeBlockLowlight = CodeBlockLowlight.extend({
   renderHTML({ node, HTMLAttributes }) {
     const rawLang = typeof node.attrs.language === 'string' ? node.attrs.language.trim() : ''
     const displayLabel = getCodeLanguageDisplayLabel(rawLang)
@@ -20,6 +22,10 @@ const LabeledCodeBlockLowlight = CodeBlockLowlight.extend({
       ? { class: `${this.options.languageClassPrefix}${rawLang}` }
       : {}
     return ['pre', preAttrs, ['code', codeAttrs, 0]]
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(CodeBlockNodeView)
   }
 })
 
@@ -75,7 +81,16 @@ const MARKDOWN_CONFIG = {
 }
 
 /** 创建简历工作台 Tiptap v3 统一扩展集 */
-export function createTiptapExtensions(): AnyExtension[] {
+export function createTiptapExtensions(options?: { withNodeViews?: boolean }): AnyExtension[] {
+  const withNodeViews = options?.withNodeViews ?? true
+  const codeBlockExt = (withNodeViews ? InteractiveCodeBlockLowlight : CodeBlockLowlight).configure({
+    lowlight: sharedLowlight,
+    enableTabIndentation: true,
+    tabSize: 2,
+    exitOnTripleEnter: true,
+    exitOnArrowDown: true
+  })
+
   return [
     StarterKit.configure({
       codeBlock: false,
@@ -90,13 +105,7 @@ export function createTiptapExtensions(): AnyExtension[] {
       multicolor: false,
       HTMLAttributes: { class: 'md-highlight' }
     }),
-    LabeledCodeBlockLowlight.configure({
-      lowlight: sharedLowlight,
-      enableTabIndentation: true,
-      tabSize: 2,
-      exitOnTripleEnter: true,
-      exitOnArrowDown: true
-    }),
+    codeBlockExt,
     TableKit.configure({
       table: {
         resizable: false,
@@ -114,7 +123,7 @@ let cachedStandaloneManager: MarkdownManager | null = null
 export function getStandaloneMarkdownManager(): MarkdownManager {
   if (!cachedStandaloneManager) {
     cachedStandaloneManager = new MarkdownManager({
-      extensions: createTiptapExtensions(),
+      extensions: createTiptapExtensions({ withNodeViews: false }),
       ...MARKDOWN_CONFIG
     })
   }

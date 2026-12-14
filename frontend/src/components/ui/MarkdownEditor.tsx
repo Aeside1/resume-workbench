@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Editor } from '@tiptap/core'
+import { EditorContent } from '@tiptap/react'
 import { EditorState } from '@tiptap/pm/state'
 import { normalizeMarkdownInput, renderMarkdownHtml } from './markdownRenderer'
 import {
@@ -7,35 +8,33 @@ import {
   parseMarkdownToJson,
   serializeJsonToMarkdown
 } from './tiptapExtensions'
-import { MilkdownToolbar } from './MilkdownToolbar'
+import { MarkdownToolbar } from './MarkdownToolbar'
 
 export { renderMarkdownHtml as markdownToHtml } from './markdownRenderer'
-export { MilkdownToolbar } from './MilkdownToolbar'
+export { MarkdownToolbar } from './MarkdownToolbar'
 
-export interface MilkdownViewProps {
+export interface MarkdownViewProps {
   content?: string | null
   className?: string
   placeholder?: string
 }
 
-export function MilkdownView({
+export function MarkdownView({
   content,
   className = '',
   placeholder = '暂无记录内容'
-}: MilkdownViewProps) {
+}: MarkdownViewProps) {
   const html = useMemo(() => renderMarkdownHtml(content || ''), [content])
   if (!content?.trim()) return <p className="typography-text text-muted">{placeholder}</p>
   return (
     <div
-      className={`milkdown-view-container prose prose-sm max-w-none markdown-body-render ${className}`.trim()}
+      className={`md-view-container prose prose-sm max-w-none markdown-body-render ${className}`.trim()}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )
 }
 
-export const MarkdownView = MilkdownView
-
-export interface MilkdownEditorProps {
+export interface MarkdownEditorProps {
   value: string
   onChange: (val: string) => void
   placeholder?: string
@@ -49,7 +48,7 @@ export interface MilkdownEditorProps {
 /** 页面生命周期内的 Tiptap Editor 缓存，借助 mount/unmount 跨编辑进出保留完整 Undo/Redo 栈 */
 const globalEditorCache = new Map<string, Editor>()
 
-export function clearMilkdownEditorCache(key?: string) {
+export function clearMarkdownEditorCache(key?: string) {
   if (key) {
     const existing = globalEditorCache.get(key)
     existing?.destroy()
@@ -103,17 +102,18 @@ function buildEditorAttributes(
     ...(opts.id ? { 'aria-labelledby': `${opts.id}-label` } : { 'aria-label': opts.placeholder }),
     'data-placeholder': opts.placeholder,
     'data-empty': String(isDocEmpty(editor)),
-    class: 'milkdown-live-content prose prose-sm max-w-none markdown-body-render',
+    class: 'md-editor-content prose prose-sm max-w-none markdown-body-render',
     style: `min-height: ${opts.rows * 28}px`
   }
 }
 
 /**
  * 无头 Tiptap v3 即时渲染编辑器：
+ * - 接入官方 EditorContent 与 ReactNodeViewRenderer（支持代码块右上角选择语言）
  * - 支持全套 Markdown 敲完即渲染（含 GFM 表格、`==高亮==`、代码语法高亮）
  * - 完整守护中文 IME 组词、自动保存回声、跨进出撤销栈与可选纯文本源码模式
  */
-export function MilkdownEditor({
+export function MarkdownEditor({
   value,
   onChange,
   placeholder = '在此输入工作内容...',
@@ -122,8 +122,7 @@ export function MilkdownEditor({
   id,
   cacheKey,
   showToolbar = true
-}: MilkdownEditorProps) {
-  const hostRef = useRef<HTMLDivElement>(null)
+}: MarkdownEditorProps) {
   const editorRef = useRef<Editor | null>(null)
   const changeRef = useRef(onChange)
   const latestValueRef = useRef(value)
@@ -170,8 +169,8 @@ export function MilkdownEditor({
 
     if (cached) {
       editor = cached
-      if (editor.isDestroyed && hostRef.current) {
-        editor.mount(hostRef.current)
+      if (editor.isDestroyed) {
+        editor.mount(document.createElement('div'))
       }
       const cachedMarkdown = getEditorMarkdown(editor)
       if (cachedMarkdown !== latestValueRef.current) {
@@ -180,7 +179,7 @@ export function MilkdownEditor({
     } else {
       const normalized = normalizeMarkdownInput(latestValueRef.current || '')
       editor = new Editor({
-        element: hostRef.current!,
+        element: document.createElement('div'),
         extensions: createTiptapExtensions(),
         content: normalized,
         contentType: 'markdown'
@@ -267,7 +266,7 @@ export function MilkdownEditor({
     }
     label?.addEventListener('click', focus)
     return () => label?.removeEventListener('click', focus)
-  }, [id, placeholder, rows, isSourceMode])
+  }, [editorInstance, id, placeholder, rows, isSourceMode])
 
   useLayoutEffect(() => {
     const propChanged = value !== prevPropValueRef.current
@@ -361,24 +360,24 @@ export function MilkdownEditor({
   }
 
   return (
-    <div className={`milkdown-editor-wrapper ${className}`.trim()}>
+    <div className={`md-editor-wrapper ${className}`.trim()}>
       {showToolbar && (
-        <MilkdownToolbar
+        <MarkdownToolbar
           editor={editorInstance}
           isSourceMode={isSourceMode}
           onToggleSourceMode={handleToggleSourceMode}
         />
       )}
-      <div
-        ref={hostRef}
-        className="milkdown-live-editor"
+      <EditorContent
+        editor={editorInstance}
+        className="md-editor-live"
         hidden={isSourceMode}
       />
       {/* 编辑器自有外壳的等宽源码编辑区（与 Zen 大标题同属 ADR 004 单点例外，仅切源码模式时挂载） */}
       {isSourceMode && (
         <textarea
           id={id ? `${id}-source` : undefined}
-          className="milkdown-source-editor"
+          className="md-editor-source"
           value={sourceDraft}
           placeholder={placeholder}
           aria-label="Markdown 源码编辑区"
@@ -389,5 +388,3 @@ export function MilkdownEditor({
     </div>
   )
 }
-
-export const MarkdownEditor = MilkdownEditor

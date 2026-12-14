@@ -99,7 +99,7 @@ await page.evaluateOnNewDocument(() => {
 })
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
-const selector = '.milkdown-live-content[contenteditable="true"]'
+const selector = '.md-editor-content[contenteditable="true"]'
 async function field(index = 0) {
   return (await page.$$(selector))[index]
 }
@@ -196,7 +196,7 @@ try {
   await page.evaluate(() => {
     window.editorFrames = []
     const sample = () => {
-      const editors = [...document.querySelectorAll('.milkdown-live-content')]
+      const editors = [...document.querySelectorAll('.md-editor-content')]
       if (editors.length) {
         window.editorFrames.push(
           editors.map(el => ({
@@ -237,13 +237,13 @@ try {
   })
 
   await check('点击表格单元格展开表格上下文操作条并可增删行列', async () => {
-    const cell = await page.$('.milkdown-live-content td')
+    const cell = await page.$('.md-editor-content td')
     assert.ok(cell, '编辑器内应存在表格单元格')
     await cell.click()
     await page.waitForSelector('[role="toolbar"][aria-label="表格操作条"]')
-    const beforeRows = await page.$$eval('.milkdown-live-content tr', els => els.length)
+    const beforeRows = await page.$$eval('.md-editor-content tr', els => els.length)
     await clickAriaButton('在下方插入行')
-    const afterRows = await page.$$eval('.milkdown-live-content tr', els => els.length)
+    const afterRows = await page.$$eval('.md-editor-content tr', els => els.length)
     assert.equal(afterRows, beforeRows + 1)
   })
 
@@ -255,14 +255,14 @@ try {
     assert.match(sourceVal, /\|\s*指标\s*\|\s*优化前\s*\|\s*优化后\s*\|/)
     await clickAriaButton('切回即时渲染')
     await page.waitForFunction(() => !document.querySelector('textarea[aria-label="Markdown 源码编辑区"]'))
-    assert.ok(await page.$('.milkdown-live-content table'))
+    assert.ok(await page.$('.md-editor-content table'))
   })
 
-  await check('代码块上下文操作条支持选择编程语言并实时高亮且不误收卡片', async () => {
+  await check('代码块右上角直接展开语言选择器并实时高亮且不误收卡片', async () => {
     await replaceText('def solve(): return 42')
     await clickAriaButton('代码块 (```代码```)')
-    await page.waitForSelector('[role="toolbar"][aria-label="代码块操作条"]')
-    await page.click('.milkdown-code-lang-trigger')
+    await page.waitForSelector('.md-codeblock-node .md-codeblock-lang-trigger')
+    await page.click('.md-codeblock-lang-trigger')
     await page.waitForSelector('[role="listbox"]')
     await page.evaluate(() => {
       const options = [...document.querySelectorAll('[role="option"]')]
@@ -270,8 +270,7 @@ try {
       if (!py) throw new Error('找不到 Python 选项')
       py.click()
     })
-    await page.waitForFunction(() => document.querySelector('.milkdown-live-content pre')?.getAttribute('data-language') === 'Python')
-    assert.ok(await page.$('.milkdown-live-content pre code.language-python .hljs-keyword'))
+    await page.waitForFunction(() => !!document.querySelector('.md-editor-content pre code.language-python .hljs-keyword'))
     assert.ok(await page.$('#work-content-20 .work-content-edit-form'), '选择代码块语言不应意外收起卡片编辑态')
   })
 
@@ -366,7 +365,7 @@ try {
     // 大标题与编辑器正文左边缘严格对齐
     const leftDiff = await page.evaluate(() => {
       const titleRect = document.querySelector('.zen-title-input')?.getBoundingClientRect()
-      const editorRect = document.querySelector('.zen-editor-wrapper .milkdown-live-content')?.getBoundingClientRect()
+      const editorRect = document.querySelector('.zen-editor-wrapper .md-editor-content')?.getBoundingClientRect()
       return titleRect && editorRect ? Math.abs(titleRect.left - editorRect.left) : 999
     })
     assert.ok(leftDiff <= 2, `大标题与正文左边缘应齐平，实测偏差 ${leftDiff}px`)

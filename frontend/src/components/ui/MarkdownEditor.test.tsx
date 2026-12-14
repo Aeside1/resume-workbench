@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { MilkdownView, MilkdownEditor } from './MilkdownView'
+import { MarkdownView, MarkdownEditor } from './MarkdownEditor'
 import { pasteMarkdown } from '../../test/pasteMarkdown'
 
 afterEach(cleanup)
@@ -13,9 +13,9 @@ beforeAll(() => {
   Range.prototype.getClientRects = () => Object.assign([], { item: () => null })
 })
 
-describe('MilkdownView Markdown 渲染组件', () => {
+describe('MarkdownView Markdown 渲染组件', () => {
   it('正确渲染 Obsidian 高亮语法 ==text== 为 mark.md-highlight', () => {
-    render(<MilkdownView content="这是 ==关键权衡 trade off== 测试" />)
+    render(<MarkdownView content="这是 ==关键权衡 trade off== 测试" />)
 
     const mark = screen.getByText('关键权衡 trade off')
     expect(mark.tagName.toLowerCase()).toBe('mark')
@@ -23,28 +23,28 @@ describe('MilkdownView Markdown 渲染组件', () => {
   })
 
   it('正确渲染 **加粗** 为 strong 标签', () => {
-    render(<MilkdownView content="**设计搭建面向 Agent 的闭环测试框架**" />)
+    render(<MarkdownView content="**设计搭建面向 Agent 的闭环测试框架**" />)
 
     const strong = screen.getByText('设计搭建面向 Agent 的闭环测试框架')
     expect(strong.tagName.toLowerCase()).toBe('strong')
   })
 
   it('正确渲染列表项', () => {
-    render(<MilkdownView content={`- 第一项工作贡献\n- 第二项架构设计`} />)
+    render(<MarkdownView content={`- 第一项工作贡献\n- 第二项架构设计`} />)
 
     expect(screen.getByText('第一项工作贡献')).toBeInTheDocument()
     expect(screen.getByText('第二项架构设计')).toBeInTheDocument()
   })
 
   it('内容为空时渲染 placeholder', () => {
-    render(<MilkdownView content="" placeholder="暂无背景与难点" />)
+    render(<MarkdownView content="" placeholder="暂无背景与难点" />)
 
     expect(screen.getByText('暂无背景与难点')).toBeInTheDocument()
   })
 
   it('只读代码块对别名语言（如 mysql）自动归一化高亮，纯文本别名（txt）不显示冗余语言标签', () => {
     const { container } = render(
-      <MilkdownView content={'```mysql\nSELECT id FROM users;\n```\n\n```txt\nplain text\n```'} />
+      <MarkdownView content={'```mysql\nSELECT id FROM users;\n```\n\n```txt\nplain text\n```'} />
     )
     const pres = container.querySelectorAll('pre')
     expect(pres).toHaveLength(2)
@@ -54,17 +54,17 @@ describe('MilkdownView Markdown 渲染组件', () => {
   })
 })
 
-describe('MilkdownEditor 写时渲染编辑器（渲染状态下直接编辑）', () => {
+describe('MarkdownEditor 写时渲染编辑器（渲染状态下直接编辑）', () => {
   it('中文组词期间不发布中间值、不替换节点，提交后发布最终内容', async () => {
     const onChange = vi.fn()
-    const { rerender } = render(<MilkdownEditor value="初始内容" onChange={onChange} />)
+    const { rerender } = render(<MarkdownEditor value="初始内容" onChange={onChange} />)
     const editor = screen.getByRole('textbox')
     editor.focus()
     fireEvent.compositionStart(editor)
     const text = editor.querySelector('p')!.firstChild!
     text.textContent = '初始内容zhong'
     fireEvent.input(editor, { inputType: 'insertCompositionText', isComposing: true })
-    rerender(<MilkdownEditor value="外部刷新" onChange={onChange} />)
+    rerender(<MarkdownEditor value="外部刷新" onChange={onChange} />)
     expect(onChange).not.toHaveBeenCalled()
     expect(editor.querySelector('p')!.firstChild).toBe(text)
     expect(editor).toHaveTextContent('初始内容zhong')
@@ -78,7 +78,7 @@ describe('MilkdownEditor 写时渲染编辑器（渲染状态下直接编辑）'
   it('父表单回传输入后保留节点，失焦再聚焦仍可撤销', () => {
     function Form() {
       const [value, setValue] = useState('')
-      return <StrictMode><MilkdownEditor value={value} onChange={setValue} /></StrictMode>
+      return <StrictMode><MarkdownEditor value={value} onChange={setValue} /></StrictMode>
     }
     render(<Form />)
     const editor = screen.getByRole('textbox')
@@ -94,8 +94,8 @@ describe('MilkdownEditor 写时渲染编辑器（渲染状态下直接编辑）'
 
   it('未聚焦时接受外部内容更新，并清除上一份文档的撤销记录', () => {
     const onChange = vi.fn()
-    const { rerender } = render(<MilkdownEditor value="旧内容" onChange={onChange} />)
-    rerender(<MilkdownEditor value="==新内容==" onChange={onChange} />)
+    const { rerender } = render(<MarkdownEditor value="旧内容" onChange={onChange} />)
+    rerender(<MarkdownEditor value="==新内容==" onChange={onChange} />)
     const editor = screen.getByRole('textbox')
     expect(editor.querySelector('mark')).toHaveTextContent('新内容')
     fireEvent.keyDown(editor, { key: 'z', ctrlKey: true })
@@ -106,7 +106,7 @@ describe('MilkdownEditor 写时渲染编辑器（渲染状态下直接编辑）'
   it('直接在渲染状态下展示富文本并支持编辑，不存在分离的 Tab 或 Demo 提示', () => {
     const handleChange = () => {}
     const { container } = render(
-      <MilkdownEditor
+      <MarkdownEditor
         value={`这是 ==核心优势== 与 **技术方案**`}
         onChange={handleChange}
         placeholder="请输入内容..."
@@ -136,7 +136,7 @@ describe('MilkdownEditor 写时渲染编辑器（渲染状态下直接编辑）'
   it('指定 cacheKey 时，跨组件卸载再重新挂载能够延续 Undo 历史栈', () => {
     const onChange = vi.fn()
     const { unmount } = render(
-      <MilkdownEditor cacheKey="test-persistent-key" value="初始内容" onChange={onChange} />
+      <MarkdownEditor cacheKey="test-persistent-key" value="初始内容" onChange={onChange} />
     )
     const editor1 = screen.getByRole('textbox')
     pasteMarkdown(editor1, '修改后的文本')
@@ -149,7 +149,7 @@ describe('MilkdownEditor 写时渲染编辑器（渲染状态下直接编辑）'
     // 模拟再次点击卡片进入编辑态：使用相同的 cacheKey 重新挂载
     const onChange2 = vi.fn()
     render(
-      <MilkdownEditor cacheKey="test-persistent-key" value="修改后的文本" onChange={onChange2} />
+      <MarkdownEditor cacheKey="test-persistent-key" value="修改后的文本" onChange={onChange2} />
     )
     const editor2 = screen.getByRole('textbox')
     expect(editor2).toHaveTextContent('修改后的文本')
@@ -159,25 +159,27 @@ describe('MilkdownEditor 写时渲染编辑器（渲染状态下直接编辑）'
     expect(editor2).toHaveTextContent('初始内容')
   })
 
-  it('代码块首行按下回车时不会将代码块错误退化为普通段落', () => {
+  it('代码块首行按下回车时不会将代码块错误退化为普通段落', async () => {
     const onChange = vi.fn()
     render(
-      <MilkdownEditor
+      <MarkdownEditor
         value={'```\nconst x = 1\n```'}
         onChange={onChange}
       />
     )
 
     const editor = screen.getByRole('textbox')
-    expect(editor.querySelector('pre')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(editor.querySelector('pre')).toBeInTheDocument()
+    })
 
     fireEvent.keyDown(editor, { key: 'Enter' })
     expect(editor.querySelector('pre')).toBeInTheDocument()
   })
 
-  it('支持 GFM 表格与 lowlight 代码块语法高亮的即时渲染', () => {
+  it('支持 GFM 表格与 lowlight 代码块语法高亮的即时渲染', async () => {
     render(
-      <MilkdownEditor
+      <MarkdownEditor
         value={'| 维度 | 结果 |\n| --- | --- |\n| 耗时 | 21s |\n\n```ts\nconst ok = true\n```'}
         onChange={vi.fn()}
       />
@@ -187,7 +189,9 @@ describe('MilkdownEditor 写时渲染编辑器（渲染状态下直接编辑）'
     expect(editor.querySelector('.tableWrapper table')).toBeInTheDocument()
     expect(editor.querySelectorAll('th')).toHaveLength(2)
     expect(editor.querySelectorAll('td')).toHaveLength(2)
-    expect(editor.querySelector('pre code.language-ts')).toBeInTheDocument()
-    expect(editor.querySelector('pre code .hljs-keyword')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(editor.querySelector('pre code.language-ts')).toBeInTheDocument()
+      expect(editor.querySelector('pre code .hljs-keyword')).toBeInTheDocument()
+    })
   })
 })

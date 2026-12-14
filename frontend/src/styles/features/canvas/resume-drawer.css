@@ -272,7 +272,7 @@
     gap: 12px;
   }
 
-  .resume-version-card .milkdown-live-content {
+  .resume-version-card .md-editor-content {
     font-size: 14px;
   }
 }
@@ -300,30 +300,30 @@
   overflow-wrap: anywhere;
 }
 
-.version-content-preview-container .milkdown-view-container {
+.version-content-preview-container .md-view-container {
   font-size: 13.5px;
   line-height: 1.65;
 }
 
-/* 卡片内联编辑器（Milkdown 外壳，属应用自有容器） */
-.resume-version-card-content .milkdown-editor-wrapper {
+/* 卡片内联编辑器（Markdown 编辑器外壳，属应用自有容器） */
+.resume-version-card-content .md-editor-wrapper {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background-color: var(--surface);
   overflow: hidden;
 }
 
-.resume-version-card-content .milkdown-editor-wrapper:focus-within {
+.resume-version-card-content .md-editor-wrapper:focus-within {
   border-color: var(--accent);
 }
 
-.resume-version-card-content .milkdown-toolbar {
+.resume-version-card-content .md-toolbar {
   padding: 4px 8px;
   background-color: var(--surface-secondary);
   border-bottom: 1px solid var(--separator);
 }
 
-.resume-version-card-content .milkdown-live-content {
+.resume-version-card-content .md-editor-content {
   min-height: 90px;
   padding: 10px 14px;
   font-size: 13.5px;

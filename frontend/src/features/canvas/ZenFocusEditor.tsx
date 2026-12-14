@@ -8,7 +8,7 @@ import { usePrefersReducedMotion } from '../usePrefersReducedMotion'
 import { hasVisibleOverlay } from '../overlayGuard'
 import type { WorkContent } from '../../api'
 import type { Session } from '../../session'
-import { MilkdownEditor } from '../../components/ui/MilkdownView'
+import { MarkdownEditor } from '../../components/ui/MarkdownEditor'
 import { SidebarCollapseRail } from '../../components/ui/SidebarCollapseRail'
 import { SaveStatusChip } from '../SaveStatusChip'
 import { parseSupplementaryNotes } from './supplementaryNotes'
@@ -247,7 +247,7 @@ export function ZenFocusEditor({
               >
                 草稿正文
               </label>
-              <MilkdownEditor
+              <MarkdownEditor
                 id={`zen-editor-${workContent.id}`}
                 cacheKey={`zen-wc-${workContent.id}-record`}
                 value={draft.detailed_record}

@@ -539,7 +539,7 @@ describe('WorkContentBlock 单项工作卡片（自由 Markdown 草稿本、专�
     expect(handleSave).toHaveBeenCalledTimes(2)
   })
 
-  it('慢网正文编辑也不会丢尾段：Milkdown 正文的最新内容最终落库（issue #8）', async () => {
+  it('慢网正文编辑也不会丢尾段：Markdown 编辑器正文的最新内容最终落库（issue #8）', async () => {
     const landed: string[] = []
     const onSave = vi.fn(
       (draft: ContentDraft) => new Promise<void>((resolve) => {

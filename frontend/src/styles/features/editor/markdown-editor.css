@@ -1,11 +1,11 @@
 /* ==========================================================================
    Tiptap Live Preview Editor (即时渲染编辑器核心容器)
 
-   编辑器外壳（容器 + 可编辑正文 + 源码编辑区）属于应用自有渲染层，色值一律读语义变量；
+   编辑器外壳（容器 + 可编辑正文 + 代码块右上角语言选择 + 源码编辑区）色值一律读语义变量；
    内部 Markdown 排版由 @tailwindcss/typography (prose) + base/typography.css 接管。
    ========================================================================== */
 
-.milkdown-editor-wrapper {
+.md-editor-wrapper {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -16,12 +16,12 @@
   overflow: hidden;
 }
 
-.milkdown-editor-wrapper:focus-within {
+.md-editor-wrapper:focus-within {
   border-color: var(--accent);
 }
 
 /* 所见即所得即时渲染编辑器容器 */
-.milkdown-live-editor {
+.md-editor-live {
   position: relative;
   width: 100%;
   border: 1px solid var(--border);
@@ -30,21 +30,21 @@
   transition: border-color 0.15s ease-in-out;
 }
 
-.milkdown-live-editor[hidden] {
+.md-editor-live[hidden] {
   display: none;
 }
 
-.milkdown-live-editor:focus-within {
+.md-editor-live:focus-within {
   border-color: var(--accent);
 }
 
-.milkdown-editor-wrapper .milkdown-live-editor {
+.md-editor-wrapper .md-editor-live {
   border: none;
   border-radius: 0;
   box-shadow: none;
 }
 
-.milkdown-live-content {
+.md-editor-content {
   min-height: 72px;
   padding: 10px 12px;
   outline: none;
@@ -54,15 +54,67 @@
   word-break: break-word;
 }
 
-.milkdown-live-content[data-empty="true"]::before {
+.md-editor-content[data-empty="true"]::before {
   content: attr(data-placeholder);
   color: var(--muted);
   pointer-events: none;
   position: absolute;
 }
 
+/* 代码块 ReactNodeViewRenderer：右上角极简语言下拉选择器 */
+.md-codeblock-node {
+  position: relative;
+  margin: 0.9em 0;
+}
+
+.markdown-body-render .md-codeblock-node > pre.md-codeblock-pre {
+  margin: 0;
+  padding-top: 2.35em;
+}
+
+.md-codeblock-toolbar {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;
+  user-select: none;
+}
+
+.md-codeblock-lang-select {
+  width: auto;
+  min-width: 82px;
+}
+
+.md-codeblock-lang-trigger {
+  min-height: 24px;
+  height: 24px;
+  padding: 0 7px;
+  gap: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.md-codeblock-lang-trigger:hover,
+.md-codeblock-lang-trigger[data-open="true"],
+.md-codeblock-lang-trigger[data-focus-visible="true"] {
+  color: var(--foreground);
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.md-codeblock-lang-popover {
+  min-width: 148px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
 /* 可选纯文本 Markdown 源码编辑区 */
-.milkdown-source-editor {
+.md-editor-source {
   display: block;
   width: 100%;
   padding: 10px 12px;
@@ -77,6 +129,6 @@
   tab-size: 2;
 }
 
-.milkdown-source-editor::placeholder {
+.md-editor-source::placeholder {
   color: var(--muted);
 }

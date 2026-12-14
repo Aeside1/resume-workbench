@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react'
-import { Button, ListBox, ListBoxItem, Select, Separator, Tooltip } from '@heroui/react'
+import { Button, Separator, Tooltip } from '@heroui/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   BetweenHorizontalEnd,
@@ -7,7 +7,6 @@ import {
   BetweenVerticalEnd,
   BetweenVerticalStart,
   Bold,
-  ChevronDown,
   Code,
   Columns3,
   Eye,
@@ -32,9 +31,8 @@ import {
 } from 'lucide-react'
 import type { Editor } from '@tiptap/core'
 import { DISCLOSURE_TRANSITION } from '../../features/motion'
-import { CODE_BLOCK_LANGUAGES, normalizeCodeLanguage } from './markdownRenderer'
 
-export interface MilkdownToolbarProps {
+export interface MarkdownToolbarProps {
   editor: Editor | null
   isSourceMode?: boolean
   onToggleSourceMode?: () => void
@@ -64,7 +62,7 @@ function ToolbarButton({
         isIconOnly
         size="sm"
         variant="ghost"
-        className={`milkdown-toolbar-btn${isActive ? ' is-active' : ''}${danger ? ' is-danger' : ''}`}
+        className={`md-toolbar-btn${isActive ? ' is-active' : ''}${danger ? ' is-danger' : ''}`}
         aria-label={title}
         isDisabled={disabled}
         // 按压工具栏按钮时不把焦点从编辑器移走，保持选区
@@ -78,37 +76,31 @@ function ToolbarButton({
   )
 }
 
-export function MilkdownToolbar({
+export function MarkdownToolbar({
   editor,
   isSourceMode = false,
   onToggleSourceMode,
   className = ''
-}: MilkdownToolbarProps) {
+}: MarkdownToolbarProps) {
   if (!editor) {
-    return <div className={`milkdown-toolbar-skeleton ${className}`.trim()} />
+    return <div className={`md-toolbar-skeleton ${className}`.trim()} />
   }
 
   const inTable = !isSourceMode && editor.isActive('table')
-  const inCodeBlock = !isSourceMode && editor.isActive('codeBlock')
-  const rawCodeLang = inCodeBlock
-    ? (editor.getAttributes('codeBlock').language as string | null | undefined)
-    : undefined
-  const activeCodeLang = normalizeCodeLanguage(rawCodeLang)
-  const hasPresetCodeLang = CODE_BLOCK_LANGUAGES.some((item) => item.id === activeCodeLang)
 
   return (
     <div
-      className={`milkdown-toolbar-stack ${className}`.trim()}
+      className={`md-toolbar-stack ${className}`.trim()}
+      onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
     >
       <div
-        className="milkdown-toolbar"
+        className="md-toolbar"
         role="toolbar"
         aria-label="Markdown 格式工具栏"
-        onMouseDown={(e) => e.preventDefault()}
       >
         {/* 撤销 / 重做 */}
-        <div className="milkdown-toolbar-group">
+        <div className="md-toolbar-group">
           <ToolbarButton
             title="撤销 (Ctrl+Z)"
             disabled={isSourceMode || !editor.can().undo()}
@@ -125,10 +117,10 @@ export function MilkdownToolbar({
           </ToolbarButton>
         </div>
 
-        <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+        <Separator orientation="vertical" className="md-toolbar-divider" />
 
         {/* 标题层级 */}
-        <div className="milkdown-toolbar-group">
+        <div className="md-toolbar-group">
           <ToolbarButton
             title="正文段落"
             disabled={isSourceMode}
@@ -163,10 +155,10 @@ export function MilkdownToolbar({
           </ToolbarButton>
         </div>
 
-        <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+        <Separator orientation="vertical" className="md-toolbar-divider" />
 
         {/* 行内标记 */}
-        <div className="milkdown-toolbar-group">
+        <div className="md-toolbar-group">
           <ToolbarButton
             title="粗体 (**文本**)"
             disabled={isSourceMode}
@@ -209,10 +201,10 @@ export function MilkdownToolbar({
           </ToolbarButton>
         </div>
 
-        <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+        <Separator orientation="vertical" className="md-toolbar-divider" />
 
         {/* 块级结构 */}
-        <div className="milkdown-toolbar-group">
+        <div className="md-toolbar-group">
           <ToolbarButton
             title="引用块 (> 引用)"
             disabled={isSourceMode}
@@ -257,12 +249,12 @@ export function MilkdownToolbar({
 
         {/* 右侧源码 / 即时渲染切换 */}
         {onToggleSourceMode && (
-          <div className="milkdown-toolbar-group milkdown-toolbar-trailing">
+          <div className="md-toolbar-group md-toolbar-trailing">
             <Tooltip>
               <Button
                 size="sm"
                 variant="ghost"
-                className={`milkdown-toolbar-source-btn${isSourceMode ? ' is-active' : ''}`}
+                className={`md-toolbar-source-btn${isSourceMode ? ' is-active' : ''}`}
                 aria-label={isSourceMode ? '切回即时渲染' : '切换到 Markdown 源码'}
                 aria-pressed={isSourceMode}
                 preventFocusOnPress
@@ -293,7 +285,7 @@ export function MilkdownToolbar({
         {inTable && (
           <motion.div
             key="table-context-bar"
-            className="milkdown-table-bar"
+            className="md-table-bar"
             role="toolbar"
             aria-label="表格操作条"
             initial={{ height: 0, opacity: 0 }}
@@ -301,16 +293,13 @@ export function MilkdownToolbar({
             exit={{ height: 0, opacity: 0 }}
             transition={DISCLOSURE_TRANSITION}
           >
-            <div
-              className="milkdown-table-bar-inner"
-              onMouseDown={(e) => e.preventDefault()}
-            >
-              <span className="milkdown-table-bar-label">
+            <div className="md-table-bar-inner">
+              <span className="md-table-bar-label">
                 <Table size={13} aria-hidden="true" />
                 <span>表格</span>
               </span>
 
-              <div className="milkdown-toolbar-group">
+              <div className="md-toolbar-group">
                 <ToolbarButton
                   title="在上方插入行"
                   onPress={() => editor.chain().focus().addRowBefore().run()}
@@ -331,9 +320,9 @@ export function MilkdownToolbar({
                 </ToolbarButton>
               </div>
 
-              <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+              <Separator orientation="vertical" className="md-toolbar-divider" />
 
-              <div className="milkdown-toolbar-group">
+              <div className="md-toolbar-group">
                 <ToolbarButton
                   title="在左侧插入列"
                   onPress={() => editor.chain().focus().addColumnBefore().run()}
@@ -354,9 +343,9 @@ export function MilkdownToolbar({
                 </ToolbarButton>
               </div>
 
-              <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+              <Separator orientation="vertical" className="md-toolbar-divider" />
 
-              <div className="milkdown-toolbar-group">
+              <div className="md-toolbar-group">
                 <ToolbarButton
                   title="切换表头行"
                   onPress={() => editor.chain().focus().toggleHeaderRow().run()}
@@ -369,79 +358,6 @@ export function MilkdownToolbar({
                   onPress={() => editor.chain().focus().deleteTable().run()}
                 >
                   <Trash2 size={14} aria-hidden="true" />
-                </ToolbarButton>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* 代码块上下文操作条：仅当光标位于代码块内时展开，支持切换高亮语言 */}
-      <AnimatePresence initial={false}>
-        {inCodeBlock && (
-          <motion.div
-            key="codeblock-context-bar"
-            className="milkdown-table-bar milkdown-code-bar"
-            role="toolbar"
-            aria-label="代码块操作条"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={DISCLOSURE_TRANSITION}
-          >
-            <div className="milkdown-table-bar-inner">
-              <span className="milkdown-table-bar-label">
-                <SquareCode size={13} aria-hidden="true" />
-                <span>代码块</span>
-              </span>
-
-              <Select
-                aria-label="代码块语言"
-                className="milkdown-code-lang-select"
-                selectedKey={activeCodeLang}
-                onSelectionChange={(key) => {
-                  if (key === null) return
-                  const nextKey = String(key)
-                  editor
-                    .chain()
-                    .focus()
-                    .updateAttributes('codeBlock', {
-                      language: nextKey === 'plaintext' ? null : nextKey
-                    })
-                    .run()
-                }}
-              >
-                <Select.Trigger className="milkdown-code-lang-trigger">
-                  <Select.Value />
-                  <Select.Indicator>
-                    <ChevronDown size={13} aria-hidden="true" />
-                  </Select.Indicator>
-                </Select.Trigger>
-                <Select.Popover className="milkdown-code-lang-popover">
-                  <ListBox aria-label="编程语言列表">
-                    {!hasPresetCodeLang && activeCodeLang && (
-                      <ListBoxItem id={activeCodeLang} textValue={activeCodeLang}>
-                        {activeCodeLang}
-                      </ListBoxItem>
-                    )}
-                    {CODE_BLOCK_LANGUAGES.map((lang) => (
-                      <ListBoxItem key={lang.id} id={lang.id} textValue={lang.label}>
-                        {lang.label}
-                      </ListBoxItem>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-
-              <div
-                className="milkdown-toolbar-group"
-                onMouseDown={(e) => e.preventDefault()}
-              >
-                <ToolbarButton
-                  title="转为正文段落"
-                  onPress={() => editor.chain().focus().toggleCodeBlock().run()}
-                >
-                  <Pilcrow size={14} aria-hidden="true" />
                 </ToolbarButton>
               </div>
             </div>

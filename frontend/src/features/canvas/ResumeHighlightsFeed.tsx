@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { api, isReferenceBlocked, type ResumeHighlight, type WorkContent } from '../../api'
 import type { Session } from '../../session'
 import { toast } from '../../components/ui/Toast'
-import { MilkdownView, MilkdownEditor, clearMilkdownEditorCache } from '../../components/ui/MilkdownView'
+import { MarkdownView, MarkdownEditor, clearMarkdownEditorCache } from '../../components/ui/MarkdownEditor'
 import { LIST_ITEM_EXIT_TRANSITION, LIST_ITEM_TRANSITION } from '../motion'
 import { hasVisibleOverlay } from '../overlayGuard'
 import { ReferenceBlockedModal } from '../ReferenceBlockedModal'
@@ -167,7 +167,7 @@ export function ResumeHighlightsFeed({
   const handleDeleteHighlight = async (highlight: ResumeHighlight) => {
     const { label, content } = highlight
     setConfirmingDeleteId(null)
-    clearMilkdownEditorCache(`highlight-${highlight.id}`)
+    clearMarkdownEditorCache(`highlight-${highlight.id}`)
     pendingRef.current.delete(highlight.id)
     if (editingId === highlight.id) setEditingId(null)
     try {
@@ -373,7 +373,7 @@ export function ResumeHighlightsFeed({
 
                       {isEditing ? (
                         <Card.Content className="resume-version-card-content">
-                          <MilkdownEditor
+                          <MarkdownEditor
                             id={`highlight-${highlight.id}`}
                             cacheKey={`highlight-${highlight.id}`}
                             value={highlight.content}
@@ -384,7 +384,7 @@ export function ResumeHighlightsFeed({
                         </Card.Content>
                       ) : readOnly ? (
                         <Card.Content className="version-content-preview-container">
-                          <MilkdownView content={highlight.content} placeholder="暂无亮点内容" />
+                          <MarkdownView content={highlight.content} placeholder="暂无亮点内容" />
                         </Card.Content>
                       ) : (
                         <Card.Content
@@ -403,7 +403,7 @@ export function ResumeHighlightsFeed({
                             }
                           }}
                         >
-                          <MilkdownView
+                          <MarkdownView
                             content={highlight.content}
                             placeholder="暂无亮点内容，点击开始编写（支持 Markdown）..."
                           />

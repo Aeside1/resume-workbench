@@ -1,4 +1,4 @@
-import { MilkdownView } from '../../components/ui/MilkdownView'
+import { MarkdownView } from '../../components/ui/MarkdownEditor'
 
 export type PlanDocumentViewProps = {
   markdown: string
@@ -11,7 +11,7 @@ export type PlanDocumentViewProps = {
 export function PlanDocumentView({ markdown }: PlanDocumentViewProps) {
   return (
     <div className="plan-document-view" aria-label="简历文稿预览">
-      <MilkdownView content={markdown} placeholder="简历大纲还是空的：先添加一段经历，再把简历亮点挑进来。" />
+      <MarkdownView content={markdown} placeholder="简历大纲还是空的：先添加一段经历，再把简历亮点挑进来。" />
     </div>
   )
 }

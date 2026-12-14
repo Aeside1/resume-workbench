@@ -6,7 +6,7 @@ import type { ContentDraft } from './WorkContentBlock'
 import { api, type WorkContent } from '../../api'
 import type { Session } from '../../session'
 import { pasteMarkdown } from '../../test/pasteMarkdown'
-import { clearMilkdownEditorCache } from '../../components/ui/MilkdownView'
+import { clearMarkdownEditorCache } from '../../components/ui/MarkdownEditor'
 
 vi.mock('../../api', () => ({
   api: {
@@ -54,7 +54,7 @@ describe('ZenFocusEditor 专注写作区组件测试（ADR 005：非模态区域
 
   beforeEach(() => {
     vi.restoreAllMocks()
-    clearMilkdownEditorCache()
+    clearMarkdownEditorCache()
     // 简历亮点栏数据来自服务端接口（迁移后不再读 supplementary_notes 里的历史版本）
     mocked.resumeHighlights.mockResolvedValue([
       {

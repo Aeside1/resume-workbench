@@ -1,5 +1,5 @@
 import { Input, Label } from '@heroui/react'
-import { MilkdownEditor } from '../../components/ui/MilkdownView'
+import { MarkdownEditor } from '../../components/ui/MarkdownEditor'
 import type { ContentDraft } from './WorkContentBlock'
 
 export type WorkContentFormFieldsProps = {
@@ -28,7 +28,7 @@ export function WorkContentFormFields({
 
       <div className="field">
         <Label id={`${prefixId}-record-label`} htmlFor={`${prefixId}-record`}>草稿正文</Label>
-        <MilkdownEditor
+        <MarkdownEditor
           id={`${prefixId}-record`}
           cacheKey={`${prefixId}-record`}
           placeholder="自由记录项目背景、技术方案材料、量化数据、==trade off== 与思考复盘..."

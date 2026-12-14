@@ -114,7 +114,7 @@
   flex-direction: column;
 }
 
-.zen-editor-wrapper .milkdown-editor-wrapper {
+.zen-editor-wrapper .md-editor-wrapper {
   border: none;
   border-radius: 0;
   background: transparent;
@@ -122,7 +122,7 @@
   overflow: visible;
 }
 
-.zen-editor-wrapper .milkdown-toolbar-stack {
+.zen-editor-wrapper .md-toolbar-stack {
   position: sticky;
   top: 0;
   z-index: 10;
@@ -132,24 +132,24 @@
   overflow: hidden;
 }
 
-.zen-editor-wrapper .milkdown-toolbar {
+.zen-editor-wrapper .md-toolbar {
   border-bottom: none;
 }
 
-.zen-editor-wrapper .milkdown-table-bar {
+.zen-editor-wrapper .md-table-bar {
   border-top: 1px solid var(--separator);
   border-bottom: none;
 }
 
-.zen-editor-wrapper .milkdown-live-editor {
+.zen-editor-wrapper .md-editor-live {
   background: transparent;
 }
 
-.zen-editor-wrapper .milkdown-live-content {
+.zen-editor-wrapper .md-editor-content {
   padding: 16px 0 40px;
 }
 
-.zen-editor-wrapper .milkdown-source-editor {
+.zen-editor-wrapper .md-editor-source {
   padding: 16px 0 40px;
   background: transparent;
   resize: none;

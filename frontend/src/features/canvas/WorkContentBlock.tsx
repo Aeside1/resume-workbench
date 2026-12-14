@@ -18,7 +18,7 @@ import { motion } from 'framer-motion'
 import type { WorkContent } from '../../api'
 import { DISCLOSURE_TRANSITION } from '../motion'
 import { hasVisibleOverlay, isOverlayElement } from '../overlayGuard'
-import { MilkdownView, clearMilkdownEditorCache } from '../../components/ui/MilkdownView'
+import { MarkdownView, clearMarkdownEditorCache } from '../../components/ui/MarkdownEditor'
 import { WorkContentFormFields } from './WorkContentFormFields'
 import { useTransientSaveStatus, type SaveStatus } from '../useTransientSaveStatus'
 import { useSaveQueue } from '../useSaveQueue'
@@ -113,8 +113,8 @@ export function getCombinedDetailedRecord(
 
 /** 清理某条工作内容对应的画布卡片与 Zen 专注模式两份编辑器缓存 */
 export function clearWorkContentEditorCaches(workContentId: number): void {
-  clearMilkdownEditorCache(`wc-${workContentId}-record`)
-  clearMilkdownEditorCache(`zen-wc-${workContentId}-record`)
+  clearMarkdownEditorCache(`wc-${workContentId}-record`)
+  clearMarkdownEditorCache(`zen-wc-${workContentId}-record`)
 }
 
 /**
@@ -478,7 +478,7 @@ export function WorkContentBlock({
                   }
                 }}
               >
-                <MilkdownView
+                <MarkdownView
                   content={combinedContent}
                   placeholder={readOnly ? '暂无工作内容记录' : '暂无工作内容记录，点击此处或“展开专注”开始沉淀...'}
                 />
