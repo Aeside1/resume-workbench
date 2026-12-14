@@ -2,23 +2,17 @@ import { useMemo, useState } from 'react'
 import { Button } from '@heroui/react'
 import { motion } from 'framer-motion'
 import { Building2, Calendar, ChevronDown, FileText, FolderKanban, Sparkles } from 'lucide-react'
-import MarkdownIt from 'markdown-it'
 import type { ConfirmationCardPayload } from '../../api'
+import { renderMarkdownHtml } from '../../components/ui/markdownRenderer'
 import { DISCLOSURE_TRANSITION } from '../motion'
 import { WORK_CONTENT_FIELD_LABELS } from './conversationState'
 import { EditDiffBody } from './EditDiffBody'
 
-const md = new MarkdownIt({ html: false, breaks: true, linkify: true })
-
-// 为 GFM 表格统一包一层横向滚动圆角容器，防止宽表撑破对话区或卡片布局
-md.renderer.rules.table_open = () => '<div class="cc-md-table-wrap"><table>'
-md.renderer.rules.table_close = () => '</table></div>'
-
 export function SafeMarkdown({ source, className = '' }: { source: string; className?: string }) {
-  const html = useMemo(() => md.render(source), [source])
+  const html = useMemo(() => renderMarkdownHtml(source), [source])
   return (
     <div
-      className={`prose prose-sm max-w-none cc-md ${className}`.trim()}
+      className={`prose prose-sm max-w-none markdown-body-render cc-md ${className}`.trim()}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )

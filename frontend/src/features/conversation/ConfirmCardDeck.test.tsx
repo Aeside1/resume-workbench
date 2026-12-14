@@ -645,4 +645,28 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
     expect(wrap?.querySelectorAll('tbody td')).toHaveLength(3)
     expect(screen.getByText('21s')).toBeInTheDocument()
   })
+
+  it('2.0 操作卡片与修改对照共享统一 Markdown 渲染（支持 ==高亮== 与 prose 排版）', () => {
+    const updateCard = makeCard({
+      card_id: 'c_md_diff_prose',
+      operation: 'update',
+      target_level: 'resume_highlight',
+      path_names: ['安点科技', '性能压测基线', '量化版'],
+      before_snapshot: { label: '量化版', content: '压测耗时从 ==220s== 降到 50s' },
+      proposed_payload: { content: '压测耗时从 ==220s== 降到 ==21s==' }
+    })
+    render(
+      <ConfirmCardDeck
+        turnId="turn_md_diff_prose"
+        cards={[updateCard]}
+        settled={false}
+        onSubmitDecisions={vi.fn()}
+      />
+    )
+
+    const diffContainers = document.querySelectorAll('.cc-md.prose')
+    expect(diffContainers.length).toBeGreaterThan(0)
+    const marks = document.querySelectorAll('mark.md-highlight')
+    expect(marks.length).toBeGreaterThan(0)
+  })
 })

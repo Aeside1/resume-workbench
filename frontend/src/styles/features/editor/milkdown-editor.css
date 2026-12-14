@@ -1,8 +1,8 @@
 /* ==========================================================================
-   Milkdown Live Preview Editor (写时渲染编辑器核心容器)
+   Tiptap Live Preview Editor (即时渲染编辑器核心容器)
 
-   编辑器外壳（容器 + 可编辑正文）属于应用自有渲染层，色值一律读取语义变量；
-   ProseMirror 渲染树内部的排版样式见 base/typography.css。
+   编辑器外壳（容器 + 可编辑正文 + 源码编辑区）属于应用自有渲染层，色值一律读语义变量；
+   内部 Markdown 排版由 @tailwindcss/typography (prose) + base/typography.css 接管。
    ========================================================================== */
 
 .milkdown-editor-wrapper {
@@ -20,14 +20,18 @@
   border-color: var(--accent);
 }
 
-/* 所见即所得写时渲染编辑器容器（单一容器，在渲染状态下直接编辑） */
+/* 所见即所得即时渲染编辑器容器 */
 .milkdown-live-editor {
   position: relative;
   width: 100%;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background-color: var(--surface);
-  transition: all 0.15s ease-in-out;
+  transition: border-color 0.15s ease-in-out;
+}
+
+.milkdown-live-editor[hidden] {
+  display: none;
 }
 
 .milkdown-live-editor:focus-within {
@@ -42,12 +46,11 @@
 
 .milkdown-live-content {
   min-height: 72px;
-  padding: 8px 12px;
+  padding: 10px 12px;
   outline: none;
-  font-size: 13.5px;
-  line-height: 1.6;
   color: var(--field-foreground);
   cursor: text;
+  white-space: pre-wrap;
   word-break: break-word;
 }
 
@@ -56,4 +59,24 @@
   color: var(--muted);
   pointer-events: none;
   position: absolute;
+}
+
+/* 可选纯文本 Markdown 源码编辑区 */
+.milkdown-source-editor {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  outline: none;
+  resize: vertical;
+  background-color: var(--surface);
+  color: var(--foreground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.65;
+  tab-size: 2;
+}
+
+.milkdown-source-editor::placeholder {
+  color: var(--muted);
 }

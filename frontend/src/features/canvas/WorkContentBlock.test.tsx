@@ -259,9 +259,12 @@ describe('WorkContentBlock 单项工作卡片（自由 Markdown 草稿本、专�
     expect(screen.getByText('二级核心难点')).toBeInTheDocument()
     expect(screen.getByText('三级压测指标')).toBeInTheDocument()
 
-    // 验证引用块与代码
+    // 验证引用块与代码（lowlight 语法高亮会拆分 token span，直接校验 code 元素文本与高亮节点）
     expect(screen.getByText('架构决策说明')).toBeInTheDocument()
-    expect(screen.getByText('const optimized = true;')).toBeInTheDocument()
+    const codeEl = document.querySelector('pre code.language-ts')
+    expect(codeEl).toBeInTheDocument()
+    expect(codeEl).toHaveTextContent('const optimized = true;')
+    expect(codeEl?.querySelector('.hljs-keyword')).toBeInTheDocument()
 
     // 验证高亮 ==trade off== 产生 mark 标签
     const highlightEl = screen.getByText('trade off')

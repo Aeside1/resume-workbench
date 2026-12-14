@@ -1,132 +1,66 @@
 /* ==========================================================================
-   Markdown Typography & Obsidian Highlight (==text==)
+   全站统一 Markdown 排版（由 @tailwindcss/typography prose 接管）
+
+   1.0 经历内容/亮点/文稿预览（阅读态与 Tiptap 即时渲染编辑态）与 2.0 对话区/操作卡片
+   共用本套变量桥接与极简扩展；严禁手写对抗式元素排版与 !important。
    ========================================================================== */
 
-/* ==text== 高亮（`.md-highlight`）与 Markdown 正文里裸 `mark` 的样式定义，
-   原先在两处重复声明（且 .md-highlight 的取值与优先级不同），现按下方的唯一定义点收拢（issue 15）。*/
-
-/* 统一 Markdown 排版样式 */
-.markdown-body-render {
-  font-size: 14px;
-  line-height: 1.65;
-  color: var(--foreground);
-  /* 粘进来的长 URL / 日志 / 代码标识符不得把卡片与预览撑破（issue 19）：
+.markdown-body-render,
+.cc-md {
+  /* 长 URL / 日志 / 代码标识符不得把卡片与预览撑破（ADR 006）：
      anywhere 会同时降低 min-content 宽，flex / grid 子项才能真正收缩 */
   overflow-wrap: anywhere;
+  word-break: break-word;
+
+  /* 桥接 @tailwindcss/typography 到 HeroUI 语义主题变量（自动跟随浅/深色） */
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--muted);
+  --tw-prose-links: var(--link);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted);
+  --tw-prose-bullets: var(--muted);
+  --tw-prose-hr: var(--separator);
+  --tw-prose-quotes: var(--muted);
+  --tw-prose-quote-borders: var(--border);
+  --tw-prose-captions: var(--muted);
+  --tw-prose-code: var(--foreground);
+  --tw-prose-pre-code: var(--foreground);
+  --tw-prose-pre-bg: var(--surface-secondary);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--separator);
 }
 
-/* 标题层级排版（包含阅读态与写时渲染实时编辑态） */
-.markdown-body-render h1,
-.milkdown-live-content h1 {
-  font-size: 1.35rem !important;
-  font-weight: 750 !important;
-  color: var(--foreground) !important;
-  margin: 18px 0 8px 0 !important;
-  line-height: 1.35 !important;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 6px;
+.markdown-body-render > :first-child,
+.cc-md > :first-child {
+  margin-top: 0;
 }
 
-.markdown-body-render h2,
-.milkdown-live-content h2 {
-  font-size: 1.18rem !important;
-  font-weight: 700 !important;
-  color: var(--foreground) !important;
-  margin: 16px 0 6px 0 !important;
-  line-height: 1.4 !important;
-  border-bottom: 1px solid var(--separator);
-  padding-bottom: 4px;
-}
-
-.markdown-body-render h3,
-.milkdown-live-content h3 {
-  font-size: 1.05rem !important;
-  font-weight: 650 !important;
-  color: var(--foreground) !important;
-  margin: 14px 0 4px 0 !important;
-  line-height: 1.45 !important;
-}
-
-.markdown-body-render h4,
-.milkdown-live-content h4 {
-  font-size: 0.95rem !important;
-  font-weight: 650 !important;
-  color: var(--foreground) !important;
-  margin: 12px 0 4px 0 !important;
-  line-height: 1.5 !important;
-}
-
-.markdown-body-render h5,
-.markdown-body-render h6,
-.milkdown-live-content h5,
-.milkdown-live-content h6 {
-  font-size: 0.875rem !important;
-  font-weight: 600 !important;
-  color: var(--muted) !important;
-  margin: 10px 0 4px 0 !important;
-  line-height: 1.5 !important;
-}
-
-.markdown-body-render > *:first-child,
-.milkdown-live-content > *:first-child {
-  margin-top: 0 !important;
-}
-
-.markdown-body-render strong {
-  color: var(--foreground);
-  font-weight: 600;
-}
-
-.markdown-body-render code {
-  background: var(--default);
-  color: var(--foreground);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12.5px;
-}
-
-.markdown-body-render p {
-  margin: 0 0 6px 0;
-}
-
-.markdown-body-render p:last-child {
+.markdown-body-render > :last-child,
+.cc-md > :last-child {
   margin-bottom: 0;
 }
 
-.markdown-body-render ul {
-  margin: 4px 0 6px 20px;
-  padding: 0;
-  list-style-type: disc;
+/* 行内 code 去掉 typography 默认伪元素反引号（避免编辑态误导输入），补柔和语义底色 */
+.markdown-body-render :not(pre) > code::before,
+.markdown-body-render :not(pre) > code::after,
+.cc-md :not(pre) > code::before,
+.cc-md :not(pre) > code::after {
+  content: none;
 }
 
-.markdown-body-render ol {
-  list-style-type: decimal;
-  padding-left: 20px;
-  margin: 6px 0;
+.markdown-body-render :not(pre) > code,
+.cc-md :not(pre) > code {
+  background: var(--default);
+  padding: 0.12em 0.38em;
+  border-radius: 4px;
+  font-weight: 500;
 }
 
-.markdown-body-render li {
-  margin-bottom: 3px;
-}
-
-/* Obsidian 风格的高亮效果：暖浅黄背景 + 深褐强调字，带柔和微圆角与 padding。
-   这两条是 `.md-highlight`（含 `==text==`）与 Markdown 正文里裸 `mark` 的**唯一定义点**：
-   原先两处声明重叠且取值不同，实际生效的是靠后那份（padding 1px 5px / radius 4px），
-   合并后取值不变；优先级也保持原样：`.md-highlight` 带 `!important`，裸 `mark` 不带。
-   唯一的差异分支是「不在 `markdown-body-render` 容器内的 `mark.md-highlight`」
-   （原先由选择器特异度取胜的 1px 4px/3px），该分支应用内不可达（issue 15 已核对）。*/
-.md-highlight {
-  background-color: var(--warning-soft) !important;
-  color: var(--warning-soft-foreground) !important;
-  padding: 1px 5px !important;
-  border-radius: 4px !important;
-  font-weight: 500 !important;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-
-.markdown-body-render mark {
+/* Obsidian 风格高亮（==text==）唯一定义点 */
+.md-highlight,
+.markdown-body-render mark,
+.cc-md mark {
   background-color: var(--warning-soft);
   color: var(--warning-soft-foreground);
   padding: 1px 5px;
@@ -136,51 +70,105 @@
   -webkit-box-decoration-break: clone;
 }
 
-
-.markdown-body-render strong .md-highlight {
-  font-weight: inherit !important;
+.markdown-body-render strong mark,
+.markdown-body-render mark strong,
+.cc-md strong mark,
+.cc-md mark strong {
+  font-weight: 700;
 }
 
-.markdown-body-render pre {
-  white-space: pre-wrap;
-  background: var(--surface-tertiary);
-  color: var(--foreground);
-  padding: 12px 16px;
-  border-radius: 8px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 10px 0;
+/* GFM 表格横向滚动容器（只读态与编辑态统一防撑破） */
+.md-table-wrap,
+.cc-md-table-wrap,
+.markdown-body-render .tableWrapper {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
-  max-width: 100%;
 }
 
-.markdown-body-render pre code {
-  background: transparent !important;
-  color: inherit !important;
-  padding: 0 !important;
-  border-radius: 0 !important;
-  font-size: 13px;
+.markdown-body-render table,
+.cc-md table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.75em 0;
 }
 
-.markdown-body-render img {
-  max-width: 100%;
+.markdown-body-render th,
+.markdown-body-render td,
+.cc-md th,
+.cc-md td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  vertical-align: top;
 }
 
-.markdown-body-render blockquote {
-  border-left: 3.5px solid var(--accent);
-  padding: 6px 14px;
-  margin: 10px 0;
-  color: var(--muted);
+.markdown-body-render th,
+.cc-md th {
   background: var(--surface-secondary);
-  border-radius: 0 6px 6px 0;
-  font-style: normal;
+  font-weight: 600;
+  text-align: left;
 }
 
-.markdown-body-render ul ul,
-.markdown-body-render ol ol,
-.markdown-body-render ul ol,
-.markdown-body-render ol ul {
-  margin: 2px 0 2px;
-  padding-left: 18px;
+/* Tiptap 编辑态表格单元格内段落去多余上下外边距 + 多选单元格高亮 */
+.markdown-body-render td > p,
+.markdown-body-render th > p {
+  margin: 0;
+}
+
+.markdown-body-render .selectedCell {
+  background: var(--accent-soft);
+}
+
+/* 代码块语法高亮（lowlight / hljs）：仅读 styles.css Theme Tokens，全面适配浅/深色 */
+.markdown-body-render pre code,
+.cc-md pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--hljs-comment);
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-addition,
+.hljs-built_in {
+  color: var(--hljs-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-template-variable {
+  color: var(--hljs-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--hljs-number);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-type {
+  color: var(--hljs-title);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-params {
+  color: var(--hljs-attr);
+}
+
+.hljs-meta,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--hljs-meta);
 }

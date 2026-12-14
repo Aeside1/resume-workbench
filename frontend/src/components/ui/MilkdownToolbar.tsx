@@ -1,8 +1,16 @@
 import { type ReactNode } from 'react'
 import { Button, Separator, Tooltip } from '@heroui/react'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
+  BetweenHorizontalEnd,
+  BetweenHorizontalStart,
+  BetweenVerticalEnd,
+  BetweenVerticalStart,
   Bold,
   Code,
+  Columns3,
+  Eye,
+  FileCode2,
   Heading1,
   Heading2,
   Heading3,
@@ -12,70 +20,52 @@ import {
   ListOrdered,
   Pilcrow,
   Redo2,
+  Rows3,
   SquareCode,
   Strikethrough,
+  Table,
+  TableProperties,
   TextQuote,
+  Trash2,
   Undo2
 } from 'lucide-react'
-import type { EditorView } from '@milkdown/prose/view'
-import { EditorState, type Command } from '@milkdown/prose/state'
-import type { MarkType, NodeType } from '@milkdown/prose/model'
-import { setBlockType, toggleMark, wrapIn, lift } from '@milkdown/prose/commands'
-import { redo, undo } from '@milkdown/prose/history'
-import { wrapInList, liftListItem } from '@milkdown/prose/schema-list'
+import type { Editor } from '@tiptap/core'
+import { DISCLOSURE_TRANSITION } from '../../features/motion'
 
 export interface MilkdownToolbarProps {
-  view: EditorView | null
-  state: EditorState | null
+  editor: Editor | null
+  isSourceMode?: boolean
+  onToggleSourceMode?: () => void
   className?: string
-}
-
-function isMarkActive(state: EditorState, type: MarkType | undefined): boolean {
-  if (!type) return false
-  const { from, $from, to, empty } = state.selection
-  if (empty) return !!type.isInSet(state.storedMarks || $from.marks())
-  return state.doc.rangeHasMark(from, to, type)
-}
-
-function isBlockActive(state: EditorState, type: NodeType | undefined, attrs: Record<string, unknown> = {}): boolean {
-  if (!type) return false
-  const { $from } = state.selection
-  const parent = $from.parent
-  if (parent.type !== type) return false
-  for (const [key, value] of Object.entries(attrs)) {
-    if (parent.attrs[key] !== value) return false
-  }
-  return true
-}
-
-function isNodeInParents(state: EditorState, type: NodeType | undefined): boolean {
-  if (!type) return false
-  const { $from } = state.selection
-  for (let d = $from.depth; d > 0; d--) {
-    if ($from.node(d).type === type) return true
-  }
-  return false
 }
 
 interface ToolbarButtonProps {
   title: string
   isActive?: boolean
   disabled?: boolean
+  danger?: boolean
   onClick: () => void
   children: ReactNode
 }
 
-function ToolbarButton({ title, isActive, disabled, onClick, children }: ToolbarButtonProps) {
+function ToolbarButton({
+  title,
+  isActive,
+  disabled,
+  danger,
+  onClick,
+  children
+}: ToolbarButtonProps) {
   return (
     <Tooltip>
       <Button
         isIconOnly
         size="sm"
         variant="ghost"
-        className={`milkdown-toolbar-btn${isActive ? ' is-active' : ''}`}
+        className={`milkdown-toolbar-btn${isActive ? ' is-active' : ''}${danger ? ' is-danger' : ''}`}
         aria-label={title}
         isDisabled={disabled}
-        // 关键：按压工具栏按钮时不把焦点从 ProseMirror 编辑器移走，保持选区
+        // 按压工具栏按钮时不把焦点从编辑器移走，保持选区
         preventFocusOnPress
         onPress={onClick}
       >
@@ -86,182 +76,294 @@ function ToolbarButton({ title, isActive, disabled, onClick, children }: Toolbar
   )
 }
 
-export function MilkdownToolbar({ view, state, className = '' }: MilkdownToolbarProps) {
-  if (!view || !state) {
-    return <div className={`milkdown-toolbar-skeleton ${className}`} />
+export function MilkdownToolbar({
+  editor,
+  isSourceMode = false,
+  onToggleSourceMode,
+  className = ''
+}: MilkdownToolbarProps) {
+  if (!editor) {
+    return <div className={`milkdown-toolbar-skeleton ${className}`.trim()} />
   }
 
-  const { nodes, marks } = state.schema
-
-  const execute = (command: Command) => {
-    command(view.state, view.dispatch)
-    view.focus()
-  }
-
-  const toggleBlockquote = () => {
-    if (isNodeInParents(state, nodes.blockquote)) {
-      execute(lift)
-    } else {
-      execute(wrapIn(nodes.blockquote))
-    }
-  }
-
-  const toggleBulletList = () => {
-    if (isNodeInParents(state, nodes.bullet_list)) {
-      execute(liftListItem(nodes.list_item))
-    } else {
-      execute(wrapInList(nodes.bullet_list))
-    }
-  }
-
-  const toggleOrderedList = () => {
-    if (isNodeInParents(state, nodes.ordered_list)) {
-      execute(liftListItem(nodes.list_item))
-    } else {
-      execute(wrapInList(nodes.ordered_list))
-    }
-  }
-
-  const toggleCodeBlock = () => {
-    if (isBlockActive(state, nodes.code_block) || isNodeInParents(state, nodes.code_block)) {
-      execute(setBlockType(nodes.paragraph))
-    } else {
-      execute(setBlockType(nodes.code_block))
-    }
-  }
+  const inTable = !isSourceMode && editor.isActive('table')
 
   return (
     <div
-      className={`milkdown-toolbar ${className}`}
-      role="toolbar"
-      aria-label="Markdown 格式工具栏"
+      className={`milkdown-toolbar-stack ${className}`.trim()}
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* 撤销 / 重做 */}
-      <div className="milkdown-toolbar-group">
-        <ToolbarButton
-          title="撤销 (Ctrl+Z)"
-          onClick={() => execute(undo)}
-        >
-          <Undo2 size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="重做 (Ctrl+Y)"
-          onClick={() => execute(redo)}
-        >
-          <Redo2 size={14} aria-hidden="true" />
-        </ToolbarButton>
+      <div
+        className="milkdown-toolbar"
+        role="toolbar"
+        aria-label="Markdown 格式工具栏"
+      >
+        {/* 撤销 / 重做 */}
+        <div className="milkdown-toolbar-group">
+          <ToolbarButton
+            title="撤销 (Ctrl+Z)"
+            disabled={isSourceMode || !editor.can().undo()}
+            onClick={() => editor.chain().focus().undo().run()}
+          >
+            <Undo2 size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="重做 (Ctrl+Y)"
+            disabled={isSourceMode || !editor.can().redo()}
+            onClick={() => editor.chain().focus().redo().run()}
+          >
+            <Redo2 size={14} aria-hidden="true" />
+          </ToolbarButton>
+        </div>
+
+        <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+
+        {/* 标题层级 */}
+        <div className="milkdown-toolbar-group">
+          <ToolbarButton
+            title="正文段落"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('paragraph') && !editor.isActive('codeBlock')}
+            onClick={() => editor.chain().focus().setParagraph().run()}
+          >
+            <Pilcrow size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="一级标题 (# )"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('heading', { level: 1 })}
+            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+          >
+            <Heading1 size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="二级标题 (## )"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('heading', { level: 2 })}
+            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+          >
+            <Heading2 size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="三级标题 (### )"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('heading', { level: 3 })}
+            onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+          >
+            <Heading3 size={14} aria-hidden="true" />
+          </ToolbarButton>
+        </div>
+
+        <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+
+        {/* 行内标记 */}
+        <div className="milkdown-toolbar-group">
+          <ToolbarButton
+            title="粗体 (**文本**)"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('bold')}
+            onClick={() => editor.chain().focus().toggleBold().run()}
+          >
+            <Bold size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="斜体 (*文本*)"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('italic')}
+            onClick={() => editor.chain().focus().toggleItalic().run()}
+          >
+            <Italic size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="删除线 (~~文本~~)"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('strike')}
+            onClick={() => editor.chain().focus().toggleStrike().run()}
+          >
+            <Strikethrough size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="亮点/Trade-off高亮 (==文本==)"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('highlight')}
+            onClick={() => editor.chain().focus().toggleHighlight().run()}
+          >
+            <Highlighter size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="行内代码 (`代码`)"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('code')}
+            onClick={() => editor.chain().focus().toggleCode().run()}
+          >
+            <Code size={14} aria-hidden="true" />
+          </ToolbarButton>
+        </div>
+
+        <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+
+        {/* 块级结构 */}
+        <div className="milkdown-toolbar-group">
+          <ToolbarButton
+            title="引用块 (> 引用)"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('blockquote')}
+            onClick={() => editor.chain().focus().toggleBlockquote().run()}
+          >
+            <TextQuote size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="无序列表 (- 列表)"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('bulletList')}
+            onClick={() => editor.chain().focus().toggleBulletList().run()}
+          >
+            <List size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="有序列表 (1. 列表)"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('orderedList')}
+            onClick={() => editor.chain().focus().toggleOrderedList().run()}
+          >
+            <ListOrdered size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="代码块 (```代码```)"
+            disabled={isSourceMode}
+            isActive={!isSourceMode && editor.isActive('codeBlock')}
+            onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+          >
+            <SquareCode size={14} aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="插入表格"
+            disabled={isSourceMode || inTable}
+            isActive={inTable}
+            onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
+          >
+            <Table size={14} aria-hidden="true" />
+          </ToolbarButton>
+        </div>
+
+        {/* 右侧源码 / 即时渲染切换 */}
+        {onToggleSourceMode && (
+          <div className="milkdown-toolbar-group milkdown-toolbar-trailing">
+            <Tooltip>
+              <Button
+                size="sm"
+                variant="ghost"
+                className={`milkdown-toolbar-source-btn${isSourceMode ? ' is-active' : ''}`}
+                aria-label={isSourceMode ? '切回即时渲染' : '切换到 Markdown 源码'}
+                aria-pressed={isSourceMode}
+                preventFocusOnPress
+                onPress={onToggleSourceMode}
+              >
+                {isSourceMode ? (
+                  <>
+                    <Eye size={13} aria-hidden="true" />
+                    <span>即时渲染</span>
+                  </>
+                ) : (
+                  <>
+                    <FileCode2 size={13} aria-hidden="true" />
+                    <span>源码</span>
+                  </>
+                )}
+              </Button>
+              <Tooltip.Content>
+                {isSourceMode ? '切回所见即所得即时渲染视图' : '查看并直接编辑原始 Markdown 源码'}
+              </Tooltip.Content>
+            </Tooltip>
+          </div>
+        )}
       </div>
 
-      <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+      {/* 表格上下文操作条：仅当光标位于表格内时出现 */}
+      <AnimatePresence initial={false}>
+        {inTable && (
+          <motion.div
+            key="table-context-bar"
+            className="milkdown-table-bar"
+            role="toolbar"
+            aria-label="表格操作条"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={DISCLOSURE_TRANSITION}
+          >
+            <div className="milkdown-table-bar-inner">
+              <span className="milkdown-table-bar-label">
+                <Table size={13} aria-hidden="true" />
+                <span>表格</span>
+              </span>
 
-      {/* 标题层级 */}
-      <div className="milkdown-toolbar-group">
-        <ToolbarButton
-          title="正文段落"
-          isActive={isBlockActive(state, nodes.paragraph)}
-          onClick={() => execute(setBlockType(nodes.paragraph))}
-        >
-          <Pilcrow size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="一级标题 (# )"
-          isActive={isBlockActive(state, nodes.heading, { level: 1 })}
-          onClick={() => execute(setBlockType(nodes.heading, { level: 1 }))}
-        >
-          <Heading1 size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="二级标题 (## )"
-          isActive={isBlockActive(state, nodes.heading, { level: 2 })}
-          onClick={() => execute(setBlockType(nodes.heading, { level: 2 }))}
-        >
-          <Heading2 size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="三级标题 (### )"
-          isActive={isBlockActive(state, nodes.heading, { level: 3 })}
-          onClick={() => execute(setBlockType(nodes.heading, { level: 3 }))}
-        >
-          <Heading3 size={14} aria-hidden="true" />
-        </ToolbarButton>
-      </div>
+              <div className="milkdown-toolbar-group">
+                <ToolbarButton
+                  title="在上方插入行"
+                  onClick={() => editor.chain().focus().addRowBefore().run()}
+                >
+                  <BetweenHorizontalStart size={14} aria-hidden="true" />
+                </ToolbarButton>
+                <ToolbarButton
+                  title="在下方插入行"
+                  onClick={() => editor.chain().focus().addRowAfter().run()}
+                >
+                  <BetweenHorizontalEnd size={14} aria-hidden="true" />
+                </ToolbarButton>
+                <ToolbarButton
+                  title="删除当前行"
+                  onClick={() => editor.chain().focus().deleteRow().run()}
+                >
+                  <Rows3 size={14} aria-hidden="true" />
+                </ToolbarButton>
+              </div>
 
-      <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+              <Separator orientation="vertical" className="milkdown-toolbar-divider" />
 
-      {/* 行内标记 */}
-      <div className="milkdown-toolbar-group">
-        <ToolbarButton
-          title="粗体 (**文本**)"
-          isActive={isMarkActive(state, marks.strong)}
-          onClick={() => execute(toggleMark(marks.strong))}
-        >
-          <Bold size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="斜体 (*文本*)"
-          isActive={isMarkActive(state, marks.em)}
-          onClick={() => execute(toggleMark(marks.em))}
-        >
-          <Italic size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="删除线 (~~文本~~)"
-          isActive={isMarkActive(state, marks.strikethrough)}
-          onClick={() => execute(toggleMark(marks.strikethrough))}
-        >
-          <Strikethrough size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="亮点/Trade-off高亮 (==文本==)"
-          isActive={isMarkActive(state, marks.highlight)}
-          onClick={() => execute(toggleMark(marks.highlight))}
-        >
-          <Highlighter size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="行内代码 (`代码`)"
-          isActive={isMarkActive(state, marks.code)}
-          onClick={() => execute(toggleMark(marks.code))}
-        >
-          <Code size={14} aria-hidden="true" />
-        </ToolbarButton>
-      </div>
+              <div className="milkdown-toolbar-group">
+                <ToolbarButton
+                  title="在左侧插入列"
+                  onClick={() => editor.chain().focus().addColumnBefore().run()}
+                >
+                  <BetweenVerticalStart size={14} aria-hidden="true" />
+                </ToolbarButton>
+                <ToolbarButton
+                  title="在右侧插入列"
+                  onClick={() => editor.chain().focus().addColumnAfter().run()}
+                >
+                  <BetweenVerticalEnd size={14} aria-hidden="true" />
+                </ToolbarButton>
+                <ToolbarButton
+                  title="删除当前列"
+                  onClick={() => editor.chain().focus().deleteColumn().run()}
+                >
+                  <Columns3 size={14} aria-hidden="true" />
+                </ToolbarButton>
+              </div>
 
-      <Separator orientation="vertical" className="milkdown-toolbar-divider" />
+              <Separator orientation="vertical" className="milkdown-toolbar-divider" />
 
-      {/* 块级结构 */}
-      <div className="milkdown-toolbar-group">
-        <ToolbarButton
-          title="引用块 (> 引用)"
-          isActive={isNodeInParents(state, nodes.blockquote)}
-          onClick={toggleBlockquote}
-        >
-          <TextQuote size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="无序列表 (- 列表)"
-          isActive={isNodeInParents(state, nodes.bullet_list)}
-          onClick={toggleBulletList}
-        >
-          <List size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="有序列表 (1. 列表)"
-          isActive={isNodeInParents(state, nodes.ordered_list)}
-          onClick={toggleOrderedList}
-        >
-          <ListOrdered size={14} aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          title="代码块 (```代码```)"
-          isActive={isBlockActive(state, nodes.code_block) || isNodeInParents(state, nodes.code_block)}
-          onClick={toggleCodeBlock}
-        >
-          <SquareCode size={14} aria-hidden="true" />
-        </ToolbarButton>
-      </div>
+              <div className="milkdown-toolbar-group">
+                <ToolbarButton
+                  title="切换表头行"
+                  onClick={() => editor.chain().focus().toggleHeaderRow().run()}
+                >
+                  <TableProperties size={14} aria-hidden="true" />
+                </ToolbarButton>
+                <ToolbarButton
+                  title="删除整个表格"
+                  danger
+                  onClick={() => editor.chain().focus().deleteTable().run()}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </ToolbarButton>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

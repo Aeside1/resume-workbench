@@ -163,4 +163,20 @@ describe('MilkdownEditor 写时渲染编辑器（渲染状态下直接编辑）'
     fireEvent.keyDown(editor, { key: 'Enter' })
     expect(editor.querySelector('pre')).toBeInTheDocument()
   })
+
+  it('支持 GFM 表格与 lowlight 代码块语法高亮的即时渲染', () => {
+    render(
+      <MilkdownEditor
+        value={'| 维度 | 结果 |\n| --- | --- |\n| 耗时 | 21s |\n\n```ts\nconst ok = true\n```'}
+        onChange={vi.fn()}
+      />
+    )
+
+    const editor = screen.getByRole('textbox')
+    expect(editor.querySelector('.tableWrapper table')).toBeInTheDocument()
+    expect(editor.querySelectorAll('th')).toHaveLength(2)
+    expect(editor.querySelectorAll('td')).toHaveLength(2)
+    expect(editor.querySelector('pre code.language-ts')).toBeInTheDocument()
+    expect(editor.querySelector('pre code .hljs-keyword')).toBeInTheDocument()
+  })
 })

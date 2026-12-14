@@ -1,12 +1,15 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { EditorView } from '@milkdown/prose/view'
-import type { EditorState } from '@milkdown/prose/state'
-import { liveParser, markdownToHtml, serializeMarkdown } from './liveMarkdown'
-import { createLiveEditorState } from './liveEditorState'
+import { Editor } from '@tiptap/core'
+import { EditorState } from '@tiptap/pm/state'
+import { normalizeMarkdownInput, renderMarkdownHtml } from './markdownRenderer'
+import {
+  createTiptapExtensions,
+  parseMarkdownToJson,
+  serializeJsonToMarkdown
+} from './tiptapExtensions'
 import { MilkdownToolbar } from './MilkdownToolbar'
-import '@milkdown/prose/view/style/prosemirror.css'
 
-export { markdownToHtml } from './liveMarkdown'
+export { renderMarkdownHtml as markdownToHtml } from './markdownRenderer'
 export { MilkdownToolbar } from './MilkdownToolbar'
 
 export interface MilkdownViewProps {
@@ -18,13 +21,19 @@ export interface MilkdownViewProps {
 export function MilkdownView({
   content,
   className = '',
-  placeholder = '暂无记录内容',
+  placeholder = '暂无记录内容'
 }: MilkdownViewProps) {
-  const html = useMemo(() => markdownToHtml(content || ''), [content])
+  const html = useMemo(() => renderMarkdownHtml(content || ''), [content])
   if (!content?.trim()) return <p className="typography-text text-muted">{placeholder}</p>
-  return <div className={'milkdown-view-container markdown-body-render ' + className}
-    dangerouslySetInnerHTML={{ __html: html }} />
+  return (
+    <div
+      className={`milkdown-view-container prose prose-sm max-w-none markdown-body-render ${className}`.trim()}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
 }
+
+export const MarkdownView = MilkdownView
 
 export interface MilkdownEditorProps {
   value: string
@@ -37,18 +46,57 @@ export interface MilkdownEditorProps {
   showToolbar?: boolean
 }
 
-/** 页面生命周期内的 EditorState 缓存，保持 Undo/Redo 历史栈跨编辑进出不被销毁 */
-const globalEditorStateCache = new Map<string, EditorState>()
+/** 页面生命周期内的 Tiptap Editor 缓存，借助 mount/unmount 跨编辑进出保留完整 Undo/Redo 栈 */
+const globalEditorCache = new Map<string, Editor>()
 
 export function clearMilkdownEditorCache(key?: string) {
   if (key) {
-    globalEditorStateCache.delete(key)
+    const existing = globalEditorCache.get(key)
+    existing?.destroy()
+    globalEditorCache.delete(key)
   } else {
-    globalEditorStateCache.clear()
+    for (const editor of globalEditorCache.values()) {
+      editor.destroy()
+    }
+    globalEditorCache.clear()
   }
 }
 
-/** React 只拥有宿主节点；编辑 DOM、选区、输入法与撤销栈由 ProseMirror 管理。 */
+function getEditorMarkdown(editor: Editor): string {
+  if (editor.isEmpty) return ''
+  return serializeJsonToMarkdown(editor.getJSON())
+}
+
+function isDocEmpty(editor: Editor): boolean {
+  const { doc } = editor.state
+  return (
+    doc.childCount === 1 &&
+    doc.firstChild?.type.name === 'paragraph' &&
+    doc.firstChild.content.size === 0
+  )
+}
+
+function buildEditorAttributes(
+  editor: Editor,
+  opts: { id?: string; placeholder: string; rows: number }
+): Record<string, string> {
+  return {
+    id: opts.id || '',
+    role: 'textbox',
+    'aria-multiline': 'true',
+    ...(opts.id ? { 'aria-labelledby': `${opts.id}-label` } : { 'aria-label': opts.placeholder }),
+    'data-placeholder': opts.placeholder,
+    'data-empty': String(isDocEmpty(editor)),
+    class: 'milkdown-live-content prose prose-sm max-w-none markdown-body-render',
+    style: `min-height: ${opts.rows * 28}px`
+  }
+}
+
+/**
+ * 无头 Tiptap v3 即时渲染编辑器：
+ * - 支持全套 Markdown 敲完即渲染（含 GFM 表格、`==高亮==`、代码语法高亮）
+ * - 完整守护中文 IME 组词、自动保存回声、跨进出撤销栈与可选纯文本源码模式
+ */
 export function MilkdownEditor({
   value,
   onChange,
@@ -57,137 +105,260 @@ export function MilkdownEditor({
   className = '',
   id,
   cacheKey,
-  showToolbar = true,
+  showToolbar = true
 }: MilkdownEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null)
-  const viewRef = useRef<EditorView | null>(null)
+  const editorRef = useRef<Editor | null>(null)
   const changeRef = useRef(onChange)
   const initialValueRef = useRef(value)
+  const prevPropValueRef = useRef(value)
   const publishedRef = useRef(value)
-  const [editorState, setEditorState] = useState<EditorState | null>(null)
+  const attrsRef = useRef({ id, placeholder, rows })
+  const [editorInstance, setEditorInstance] = useState<Editor | null>(null)
+  const [, setRenderTick] = useState(0)
+  const [isSourceMode, setIsSourceMode] = useState(false)
+  const [sourceDraft, setSourceDraft] = useState(value)
 
-  useLayoutEffect(() => { changeRef.current = onChange }, [onChange])
+  attrsRef.current = { id, placeholder, rows }
+
+  useLayoutEffect(() => {
+    changeRef.current = onChange
+  }, [onChange])
 
   useLayoutEffect(() => {
     let completionTimer: ReturnType<typeof setTimeout> | undefined
-    const publish = (view: EditorView) => {
-      if (view.isDestroyed || view.composing) return
-      const markdown = serializeMarkdown(view.state.doc)
+
+    const publish = (editor: Editor) => {
+      if (editor.isDestroyed) return
+      if (editor.view.composing) return
+      const markdown = getEditorMarkdown(editor)
       if (markdown !== publishedRef.current) {
         publishedRef.current = markdown
+        setSourceDraft(markdown)
         changeRef.current(markdown)
       }
     }
-    const publishAfterComposition = (view: EditorView) => {
+
+    const publishAfterComposition = (editor: Editor) => {
       clearTimeout(completionTimer)
-      // 等待浏览器的最终 input 与 ProseMirror 的 compositionend 输入规则完成。
-      completionTimer = setTimeout(() => publish(view), 0)
+      // 等待浏览器最终 input 与 ProseMirror compositionend 输入规则完成
+      completionTimer = setTimeout(() => publish(editor), 0)
       return false
     }
 
-    // 尝试从页面级缓存恢复之前的 EditorState，以保持完整的 Undo/Redo 历史栈
-    let initialState: EditorState
-    const cachedState = cacheKey ? globalEditorStateCache.get(cacheKey) : null
-    if (cachedState) {
-      const cachedMarkdown = serializeMarkdown(cachedState.doc)
-      if (cachedMarkdown === initialValueRef.current) {
-        initialState = cachedState
-      } else {
-        // 如果外部传入的值发生变化，通过 transaction 将新内容写入已有 state，保留其历史栈
-        const newDoc = liveParser.parse(initialValueRef.current)
-        if (!newDoc.eq(cachedState.doc)) {
-          const tr = cachedState.tr.replaceWith(0, cachedState.doc.content.size, newDoc.content)
-          initialState = cachedState.apply(tr)
-        } else {
-          initialState = cachedState
+    const cached = cacheKey ? globalEditorCache.get(cacheKey) : undefined
+    let editor: Editor
+
+    if (cached) {
+      editor = cached
+      if (editor.isDestroyed && hostRef.current) {
+        editor.mount(hostRef.current)
+      }
+      const cachedMarkdown = getEditorMarkdown(editor)
+      if (cachedMarkdown !== initialValueRef.current) {
+        const nextJson = parseMarkdownToJson(initialValueRef.current)
+        const nextDoc = editor.schema.nodeFromJSON(nextJson)
+        if (!nextDoc.eq(editor.state.doc)) {
+          const tr = editor.state.tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content)
+          editor.view.dispatch(tr)
         }
       }
     } else {
-      initialState = createLiveEditorState(initialValueRef.current)
+      const normalized = normalizeMarkdownInput(initialValueRef.current || '')
+      editor = new Editor({
+        element: hostRef.current!,
+        extensions: createTiptapExtensions(),
+        content: normalized,
+        contentType: 'markdown'
+      })
+      if (cacheKey) {
+        globalEditorCache.set(cacheKey, editor)
+      }
     }
 
-    if (cacheKey) {
-      globalEditorStateCache.set(cacheKey, initialState)
-    }
-
-    const view = new EditorView(hostRef.current!, {
-      state: initialState,
-      dispatchTransaction(transaction) {
-        const nextState = view.state.apply(transaction)
-        view.updateState(nextState)
-        setEditorState(nextState)
-        if (cacheKey) {
-          globalEditorStateCache.set(cacheKey, nextState)
+    const syncDomAttributes = () => {
+      if (editor.isDestroyed) return
+      editor.setOptions({
+        editorProps: {
+          attributes: buildEditorAttributes(editor, attrsRef.current),
+          handleDOMEvents: {
+            compositionend: () => publishAfterComposition(editor),
+            blur: () => publishAfterComposition(editor)
+          },
+          handlePaste(view, event) {
+            const markdown = event.clipboardData?.getData('text/plain')
+            if (!markdown || event.clipboardData?.getData('text/html') || view.composing) return false
+            // 代码块内保持原文粘贴；其他位置按同一 Markdown 规则即时解析渲染
+            if (view.state.selection.$from.parent.type.spec.code) return false
+            const normalizedPaste = normalizeMarkdownInput(markdown)
+            editor.commands.insertContent(normalizedPaste, { contentType: 'markdown' })
+            return true
+          }
         }
-        if (transaction.docChanged) publish(view)
-      },
-      handleDOMEvents: {
-        compositionend: publishAfterComposition,
-        blur: publishAfterComposition,
-      },
-      handlePaste(view, event) {
-        const markdown = event.clipboardData?.getData('text/plain')
-        if (!markdown || event.clipboardData?.getData('text/html') || view.composing) return false
-        // 在代码块内保持原文；其他纯文本粘贴按同一 Markdown 规则解析。
-        if (view.state.selection.$from.parent.type.spec.code) return false
-        view.dispatch(view.state.tr.replaceSelection(
-          liveParser.parse(markdown).slice(0, undefined, true),
-        ).scrollIntoView())
-        return true
-      },
-    })
-    viewRef.current = view
-    setEditorState(initialState)
+      })
+    }
+
+    const handleTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (editor.isDestroyed) return
+      const emptyAttr = String(isDocEmpty(editor))
+      if (editor.view.dom.getAttribute('data-empty') !== emptyAttr) {
+        editor.view.dom.setAttribute('data-empty', emptyAttr)
+      }
+      setRenderTick((tick) => tick + 1)
+      if (transaction.docChanged) {
+        publish(editor)
+      }
+    }
+
+    syncDomAttributes()
+    editor.on('transaction', handleTransaction)
+
+    editorRef.current = editor
+    setEditorInstance(editor)
+    setRenderTick((tick) => tick + 1)
 
     return () => {
       clearTimeout(completionTimer)
-      viewRef.current = null
-      view.destroy()
+      editor.off('transaction', handleTransaction)
+      editorRef.current = null
+      if (cacheKey) {
+        // 仅从 DOM 卸载，保留 Editor 实例与完整 Undo/Redo 历史栈
+        if (!editor.isDestroyed) {
+          editor.unmount()
+        }
+      } else {
+        editor.destroy()
+      }
     }
   }, [cacheKey])
 
   useLayoutEffect(() => {
-    const view = viewRef.current
-    if (!view) return
-    view.setProps({ attributes: state => ({
-      id: id || '',
-      role: 'textbox',
-      'aria-multiline': 'true',
-      ...(id ? { 'aria-labelledby': id + '-label' } : { 'aria-label': placeholder }),
-      'data-placeholder': placeholder,
-      'data-empty': String(state.doc.childCount === 1 && state.doc.firstChild?.type.name === 'paragraph' && state.doc.firstChild.content.size === 0),
-      class: 'milkdown-live-content markdown-body-render',
-      style: 'min-height: ' + rows * 28 + 'px',
-    }) })
-    const label = id ? document.getElementById(id + '-label') : null
-    const focus = () => view.focus()
-    label?.addEventListener('click', focus)
-    return () => label?.removeEventListener('click', focus)
-  }, [id, placeholder, rows])
-
-  useLayoutEffect(() => {
-    const view = viewRef.current
-    // 父表单回传本次输入只作确认，不回写 DOM；聚焦/组词中的本地草稿优先。
-    if (!view || value === publishedRef.current || view.hasFocus() || view.composing) return
-    const doc = liveParser.parse(value)
-    publishedRef.current = value
-    if (!doc.eq(view.state.doc)) {
-      const nextState = createLiveEditorState(doc)
-      view.updateState(nextState)
-      setEditorState(nextState)
-      if (cacheKey) {
-        globalEditorStateCache.set(cacheKey, nextState)
+    const editor = editorRef.current
+    if (!editor || editor.isDestroyed) return
+    const nextAttrs = buildEditorAttributes(editor, { id, placeholder, rows })
+    const dom = editor.view.dom
+    for (const [key, attrValue] of Object.entries(nextAttrs)) {
+      if (attrValue) {
+        dom.setAttribute(key, attrValue)
+      } else {
+        dom.removeAttribute(key)
       }
     }
-  }, [value, cacheKey])
+    if (id) {
+      dom.removeAttribute('aria-label')
+    } else {
+      dom.removeAttribute('aria-labelledby')
+    }
+
+    const label = id ? document.getElementById(`${id}-label`) : null
+    const focus = () => {
+      if (!isSourceMode) editor.commands.focus()
+    }
+    label?.addEventListener('click', focus)
+    return () => label?.removeEventListener('click', focus)
+  }, [id, placeholder, rows, isSourceMode])
+
+  useLayoutEffect(() => {
+    const propChanged = value !== prevPropValueRef.current
+    prevPropValueRef.current = value
+    if (!propChanged) return
+
+    if (isSourceMode) {
+      if (value !== publishedRef.current) {
+        publishedRef.current = value
+        setSourceDraft(value)
+      }
+      return
+    }
+    const editor = editorRef.current
+    // 父表单回传本次输入只作确认，不回写 DOM；聚焦或中文组词中的本地草稿优先
+    if (
+      !editor ||
+      editor.isDestroyed ||
+      value === publishedRef.current ||
+      editor.isFocused ||
+      editor.view.composing
+    ) {
+      return
+    }
+    const nextJson = parseMarkdownToJson(value)
+    const nextDoc = editor.schema.nodeFromJSON(nextJson)
+    publishedRef.current = value
+    setSourceDraft(value)
+    if (!nextDoc.eq(editor.state.doc)) {
+      // 未聚焦接受外部文档更新时重置 EditorState，清除上一份文档的撤销记录
+      const freshState = EditorState.create({
+        doc: nextDoc,
+        plugins: editor.state.plugins
+      })
+      editor.view.updateState(freshState)
+      editor.view.dom.setAttribute('data-empty', String(isDocEmpty(editor)))
+      setRenderTick((tick) => tick + 1)
+    }
+  }, [value, isSourceMode])
+
+  const handleToggleSourceMode = () => {
+    const editor = editorRef.current
+    if (!isSourceMode) {
+      const currentMd =
+        editor && !editor.isDestroyed
+          ? getEditorMarkdown(editor)
+          : publishedRef.current
+      publishedRef.current = currentMd
+      setSourceDraft(currentMd)
+      setIsSourceMode(true)
+    } else {
+      setIsSourceMode(false)
+      if (editor && !editor.isDestroyed) {
+        const nextJson = parseMarkdownToJson(sourceDraft)
+        const nextDoc = editor.schema.nodeFromJSON(nextJson)
+        publishedRef.current = sourceDraft
+        if (!nextDoc.eq(editor.state.doc)) {
+          const tr = editor.state.tr.replaceWith(0, editor.state.doc.content.size, nextDoc.content)
+          editor.view.dispatch(tr)
+        }
+        editor.view.dom.setAttribute('data-empty', String(isDocEmpty(editor)))
+        setRenderTick((tick) => tick + 1)
+        editor.commands.focus()
+      }
+    }
+  }
+
+  const handleSourceChange = (nextMarkdown: string) => {
+    setSourceDraft(nextMarkdown)
+    if (nextMarkdown !== publishedRef.current) {
+      publishedRef.current = nextMarkdown
+      changeRef.current(nextMarkdown)
+    }
+  }
 
   return (
-    <div className={`milkdown-editor-wrapper ${className}`}>
+    <div className={`milkdown-editor-wrapper ${className}`.trim()}>
       {showToolbar && (
-        <MilkdownToolbar view={viewRef.current} state={editorState} />
+        <MilkdownToolbar
+          editor={editorInstance}
+          isSourceMode={isSourceMode}
+          onToggleSourceMode={handleToggleSourceMode}
+        />
       )}
-      <div ref={hostRef} className="milkdown-live-editor" />
+      <div
+        ref={hostRef}
+        className="milkdown-live-editor"
+        hidden={isSourceMode}
+      />
+      {isSourceMode && (
+        <textarea
+          id={id ? `${id}-source` : undefined}
+          className="milkdown-source-editor"
+          value={sourceDraft}
+          placeholder={placeholder}
+          aria-label="Markdown 源码编辑区"
+          style={{ minHeight: `${rows * 28}px` }}
+          onChange={(e) => handleSourceChange(e.target.value)}
+        />
+      )}
     </div>
   )
 }
 
+export const MarkdownEditor = MilkdownEditor

@@ -1,9 +1,15 @@
 /* ==========================================================================
-   Milkdown Editor Integrated Toolbar (富文本写时工具栏)
+   Tiptap Editor Integrated Toolbar (富文本格式工具栏 + 表格上下文条 + 源码切换)
 
-   按钮一律由 HeroUI Button（isIconOnly + ghost）承载，图标取自 lucide；
-   本文件只保留工具栏的栅格排版与选中态语义色。
+   按钮一律由 HeroUI Button（ghost）承载，图标取自 lucide；
+   本文件只保留工具栏栅格排版、表格上下文条骨架与选中/危险态语义变量。
    ========================================================================== */
+
+.milkdown-toolbar-stack {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
 
 .milkdown-toolbar {
   display: flex;
@@ -22,6 +28,10 @@
   gap: 2px;
 }
 
+.milkdown-toolbar-trailing {
+  margin-left: auto;
+}
+
 /* HeroUI Separator 提供 1px 竖线与分隔色，这里只定高度与间距 */
 .milkdown-toolbar-divider {
   height: 16px;
@@ -30,11 +40,52 @@
 }
 
 /* 选中态：沿用 HeroUI Button 的局部变量扩展点，不覆盖框架外观 */
-.milkdown-toolbar-btn.is-active {
+.milkdown-toolbar-btn.is-active,
+.milkdown-toolbar-source-btn.is-active {
   --button-bg: var(--accent-soft);
   --button-bg-hover: var(--accent-soft-hover);
   --button-bg-pressed: var(--accent-soft-hover);
   --button-fg: var(--accent-soft-foreground);
+}
+
+.milkdown-toolbar-btn.is-danger {
+  --button-fg: var(--danger);
+  --button-bg-hover: var(--danger-soft);
+  --button-bg-pressed: var(--danger-soft);
+}
+
+.milkdown-toolbar-source-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  padding-inline: 8px;
+}
+
+/* 表格上下文操作条（仅光标在表格内展开） */
+.milkdown-table-bar {
+  overflow: hidden;
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--separator);
+}
+
+.milkdown-table-bar-inner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px 8px;
+  user-select: none;
+}
+
+.milkdown-table-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 0 6px 0 4px;
 }
 
 .milkdown-toolbar-skeleton {

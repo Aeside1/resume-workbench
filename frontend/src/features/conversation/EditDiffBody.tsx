@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Button } from '@heroui/react'
 import { ChevronsUpDown, RotateCcw } from 'lucide-react'
-import MarkdownIt from 'markdown-it'
 import type { ConfirmationCardPayload } from '../../api'
+import { createSharedMarkdownIt, normalizeMarkdownInput } from '../../components/ui/markdownRenderer'
 import { useMediaQuery } from '../useMediaQuery'
 import { WORK_CONTENT_FIELD_LABELS } from './conversationState'
 import { buildWindows, diffBlocks, diffChars, splitBlocks, type BlockOp, type Segment } from './diff'
@@ -10,8 +10,9 @@ import { buildWindows, diffBlocks, diffChars, splitBlocks, type BlockOp, type Se
 const CONTEXT_BLOCKS = 1
 const COMPACT_DIFF_QUERY = '(max-width: 640px)'
 
-// 安全渲染：关闭原始 HTML，使用私有哨兵标记包裹逐行增删后再替换成受控 <del>/<ins>
-const safeMd = new MarkdownIt({ html: false, breaks: true, linkify: true })
+// 安全渲染：复用全站统一 MarkdownIt（关原始 HTML + GFM 表格 + 高亮 + 代码高亮），
+// 使用私有哨兵标记包裹逐行增删后再替换成受控 <del>/<ins>
+const safeMd = createSharedMarkdownIt()
 const DEL_START = '\uE000DELS\uE001'
 const DEL_END = '\uE000DELE\uE001'
 const INS_START = '\uE000INSS\uE001'
@@ -39,7 +40,7 @@ function buildMarkedMarkdown(segments: Segment[], mode: 'old' | 'new'): string {
 }
 
 function renderSafeDiffHtml(markedSource: string): string {
-  const rendered = safeMd.render(markedSource)
+  const rendered = safeMd.render(normalizeMarkdownInput(markedSource))
   return rendered
     .replaceAll(DEL_START, '<del>')
     .replaceAll(DEL_END, '</del>')
@@ -62,10 +63,15 @@ export function DiffMarkdown({
     if (markedSegments && mode) {
       return renderSafeDiffHtml(buildMarkedMarkdown(markedSegments, mode))
     }
-    return safeMd.render(stripSentinels(source ?? ''))
+    return safeMd.render(normalizeMarkdownInput(stripSentinels(source ?? '')))
   }, [markedSegments, mode, source])
 
-  return <div className={`cc-md ${className}`} dangerouslySetInnerHTML={{ __html: html }} />
+  return (
+    <div
+      className={`prose prose-sm max-w-none markdown-body-render cc-md ${className}`.trim()}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
 }
 
 function InlineCharText({ segments, mode }: { segments: Segment[]; mode: 'old' | 'new' }) {

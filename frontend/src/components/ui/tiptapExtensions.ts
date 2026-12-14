@@ -1,0 +1,145 @@
+import { Extension, markInputRule, type AnyExtension, type JSONContent } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import Highlight from '@tiptap/extension-highlight'
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
+import { TableKit } from '@tiptap/extension-table'
+import { Markdown, MarkdownManager } from '@tiptap/markdown'
+import { normalizeMarkdownInput, sharedLowlight } from './markdownRenderer'
+
+/**
+ * 适配中文紧贴输入的 mark 正则（使用零宽后行断言，绝不消费前置汉字，仅避开反斜杠转义）：
+ * 例如「采用**分层架构**与==核心优势==」「~~旧方案~~」均可原地即时渲染。
+ */
+const CJK_BOLD_INPUT_REGEX = /(?<![\\*])(\*\*(?!\s+\*\*)([^*\n]+?)(?<!\s)\*\*)$/
+const CJK_HIGHLIGHT_INPUT_REGEX = /(?<![\\=])(==(?!\s+==)([^=\n]+?)(?<!\s)==)$/
+const CJK_STRIKE_INPUT_REGEX = /(?<![\\~])(~~(?!\s+~~)([^~\n]+?)(?<!\s)~~)$/
+
+/**
+ * 在不关闭 StarterKit 原生扩展的前提下，补充中文紧贴输入规则与常用删除线快捷键。
+ */
+const ResumeChineseEditingEnhancements = Extension.create({
+  name: 'resumeChineseEditingEnhancements',
+
+  addKeyboardShortcuts() {
+    return {
+      'Mod-Shift-x': () => this.editor.commands.toggleStrike()
+    }
+  },
+
+  addInputRules() {
+    const { marks } = this.editor.schema
+    const rules = []
+    if (marks.bold) {
+      rules.push(markInputRule({ find: CJK_BOLD_INPUT_REGEX, type: marks.bold }))
+    }
+    if (marks.strike) {
+      rules.push(markInputRule({ find: CJK_STRIKE_INPUT_REGEX, type: marks.strike }))
+    }
+    if (marks.highlight) {
+      rules.push(markInputRule({ find: CJK_HIGHLIGHT_INPUT_REGEX, type: marks.highlight }))
+    }
+    return rules
+  }
+})
+
+/** 创建简历工作台 Tiptap v3 统一扩展集 */
+export function createTiptapExtensions(): AnyExtension[] {
+  return [
+    StarterKit.configure({
+      codeBlock: false,
+      undoRedo: { depth: 100 },
+      link: {
+        openOnClick: false,
+        autolink: true,
+        defaultProtocol: 'https'
+      }
+    }),
+    Highlight.configure({
+      multicolor: false,
+      HTMLAttributes: { class: 'md-highlight' }
+    }),
+    CodeBlockLowlight.configure({
+      lowlight: sharedLowlight,
+      enableTabIndentation: true,
+      tabSize: 2,
+      exitOnTripleEnter: true,
+      exitOnArrowDown: true
+    }),
+    TableKit.configure({
+      table: {
+        resizable: false,
+        renderWrapper: true
+      }
+    }),
+    Markdown.configure({
+      markedOptions: {
+        gfm: true,
+        breaks: true
+      },
+      indentation: {
+        style: 'space',
+        size: 2
+      }
+    }),
+    ResumeChineseEditingEnhancements
+  ]
+}
+
+let cachedStandaloneManager: MarkdownManager | null = null
+
+/** 获取独立于 Editor 实例的 MarkdownManager（用于往返转换与单元测试） */
+export function getStandaloneMarkdownManager(): MarkdownManager {
+  if (!cachedStandaloneManager) {
+    cachedStandaloneManager = new MarkdownManager({
+      extensions: createTiptapExtensions(),
+      markedOptions: {
+        gfm: true,
+        breaks: true
+      },
+      indentation: {
+        style: 'space',
+        size: 2
+      }
+    })
+  }
+  return cachedStandaloneManager
+}
+
+export function parseMarkdownToJson(markdown: string): JSONContent {
+  const normalized = normalizeMarkdownInput(markdown || '')
+  if (!normalized) {
+    return { type: 'doc', content: [{ type: 'paragraph' }] }
+  }
+  return getStandaloneMarkdownManager().parse(normalized)
+}
+
+const LITERAL_DOUBLE_EQUALS_TOKEN = '\uE010'
+
+function protectLiteralDoubleEquals(node: JSONContent, inCodeBlock = false): JSONContent {
+  const isCodeBlock = inCodeBlock || node.type === 'codeBlock'
+  if (node.type === 'text' && typeof node.text === 'string') {
+    const hasCodeMark = (node.marks ?? []).some((m) => m.type === 'code')
+    if (!isCodeBlock && !hasCodeMark && node.text.includes('==')) {
+      return {
+        ...node,
+        text: node.text.replaceAll('==', LITERAL_DOUBLE_EQUALS_TOKEN)
+      }
+    }
+    return node
+  }
+  if (!Array.isArray(node.content)) return node
+  let changed = false
+  const nextContent = node.content.map((child) => {
+    const nextChild = protectLiteralDoubleEquals(child, isCodeBlock)
+    if (nextChild !== child) changed = true
+    return nextChild
+  })
+  return changed ? { ...node, content: nextContent } : node
+}
+
+export function serializeJsonToMarkdown(doc: JSONContent): string {
+  const protectedDoc = protectLiteralDoubleEquals(doc)
+  return getStandaloneMarkdownManager()
+    .serialize(protectedDoc)
+    .replaceAll(LITERAL_DOUBLE_EQUALS_TOKEN, '\\==')
+}

@@ -47,6 +47,8 @@ describe('MilkdownToolbar Markdown 富文本工具栏', () => {
     expect(screen.getByRole('button', { name: '无序列表 (- 列表)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '有序列表 (1. 列表)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '代码块 (```代码```)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '插入表格' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '切换到 Markdown 源码' })).toBeInTheDocument()
   })
 
   it('showToolbar 为 false 时不渲染工具栏', () => {
@@ -116,5 +118,56 @@ describe('MilkdownToolbar Markdown 富文本工具栏', () => {
     fireEvent.click(paragraphBtn)
     expect(editor.querySelector('pre')).not.toBeInTheDocument()
     expect(editor.querySelector('p')).toBeInTheDocument()
+  })
+
+  it('点击插入表格后展开表格上下文操作条，支持增删行列与删除表格', () => {
+    render(<MilkdownEditor value="正文" onChange={vi.fn()} />)
+    const editor = screen.getByRole('textbox')
+    fireEvent.focus(editor)
+
+    expect(screen.queryByRole('toolbar', { name: '表格操作条' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '插入表格' }))
+    expect(editor.querySelector('table')).toBeInTheDocument()
+    expect(editor.querySelectorAll('tr')).toHaveLength(3)
+    expect(editor.querySelectorAll('tr')[0].querySelectorAll('th, td')).toHaveLength(3)
+
+    // 光标落在表格内，上下文操作条可见
+    const tableBar = screen.getByRole('toolbar', { name: '表格操作条' })
+    expect(tableBar).toBeInTheDocument()
+
+    // 下方插入行：3 -> 4
+    fireEvent.click(screen.getByRole('button', { name: '在下方插入行' }))
+    expect(editor.querySelectorAll('tr')).toHaveLength(4)
+
+    // 右侧插入列：3 -> 4
+    fireEvent.click(screen.getByRole('button', { name: '在右侧插入列' }))
+    expect(editor.querySelectorAll('tr')[0].querySelectorAll('th, td')).toHaveLength(4)
+
+    // 删除整个表格
+    fireEvent.click(screen.getByRole('button', { name: '删除整个表格' }))
+    expect(editor.querySelector('table')).not.toBeInTheDocument()
+  })
+
+  it('支持切换 Markdown 源码模式与切回即时渲染并保持内容同步', () => {
+    const handleChange = vi.fn()
+    render(<MilkdownEditor value="**旧文案**" onChange={handleChange} />)
+
+    const toggleBtn = screen.getByRole('button', { name: '切换到 Markdown 源码' })
+    fireEvent.click(toggleBtn)
+
+    const sourceArea = screen.getByRole('textbox', { name: 'Markdown 源码编辑区' }) as HTMLTextAreaElement
+    expect(sourceArea.value).toBe('**旧文案**')
+    // 源码模式下格式按钮禁用
+    expect(screen.getByRole('button', { name: '粗体 (**文本**)' })).toBeDisabled()
+
+    fireEvent.change(sourceArea, { target: { value: '==新亮点==\n\n| 指标 | 值 |\n| --- | --- |\n| QPS | 20k |' } })
+    expect(handleChange).toHaveBeenLastCalledWith('==新亮点==\n\n| 指标 | 值 |\n| --- | --- |\n| QPS | 20k |')
+
+    fireEvent.click(screen.getByRole('button', { name: '切回即时渲染' }))
+    const richEditor = screen.getByRole('textbox')
+    expect(richEditor.querySelector('mark.md-highlight')).toHaveTextContent('新亮点')
+    expect(richEditor.querySelector('table')).toBeInTheDocument()
+    expect(richEditor).toHaveTextContent('20k')
   })
 })

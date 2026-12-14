@@ -71,10 +71,28 @@
   /* 经历类型标签的品牌私有色：HeroUI 语义变量未覆盖“项目紫” */
   --tag-project-bg: #f3e8ff;
   --tag-project-fg: #7e22ce;
+
+  /* 代码块语法高亮（lowlight / hljs）语义色：浅色主题 */
+  --hljs-keyword: #9333ea;
+  --hljs-string: #15803d;
+  --hljs-number: #b45309;
+  --hljs-title: #0369a1;
+  --hljs-comment: #6b7280;
+  --hljs-attr: #c2410c;
+  --hljs-meta: #4f46e5;
 }
 
 .dark,
 [data-theme='dark'] {
   --tag-project-bg: #2e1065;
   --tag-project-fg: #d8b4fe;
+
+  /* 代码块语法高亮（lowlight / hljs）语义色：深色主题 */
+  --hljs-keyword: #c084fc;
+  --hljs-string: #4ade80;
+  --hljs-number: #fbbf24;
+  --hljs-title: #38bdf8;
+  --hljs-comment: #9ca3af;
+  --hljs-attr: #fb923c;
+  --hljs-meta: #818cf8;
 }
