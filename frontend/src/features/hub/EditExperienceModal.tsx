@@ -215,7 +215,7 @@ export function EditExperienceModal({
                 variant="primary"
                 isDisabled={submitting || !draft.name.trim()}
               >
-                {submitting ? '保存中...' : '保存修改'}
+                {submitting ? '保存中...' : '保存'}
               </Button>
             </Modal.Footer>
           </Modal.Dialog>

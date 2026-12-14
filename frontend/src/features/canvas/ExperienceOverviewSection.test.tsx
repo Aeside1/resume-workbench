@@ -67,7 +67,7 @@ describe('ExperienceOverviewSection 经历整体概况卡片', () => {
 
     expect(screen.getByText('编辑经历概况')).toBeInTheDocument()
     expect(screen.getByLabelText('经历名称')).toHaveValue('基础架构部前端开发')
-    expect(screen.getByRole('button', { name: '保存概况' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '保存' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument()
   })
 
@@ -80,7 +80,7 @@ describe('ExperienceOverviewSection 经历整体概况卡片', () => {
     const nameInput = screen.getByLabelText('经历名称')
     fireEvent.change(nameInput, { target: { value: '基础架构部高级前端研发' } })
 
-    const saveBtn = screen.getByRole('button', { name: '保存概况' })
+    const saveBtn = screen.getByRole('button', { name: '保存' })
     fireEvent.click(saveBtn)
 
     expect(handleUpdate).toHaveBeenCalledWith(

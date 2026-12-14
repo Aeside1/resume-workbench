@@ -345,7 +345,8 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
 
     await screen.findByRole('heading', { level: 3, name: '重构可视化拖拽画布核心渲染引擎' })
 
-    const addDashedBtn = screen.getByRole('button', { name: /添加具体工作内容/ })
+    const addButtons = screen.getAllByRole('button', { name: '新增工作内容' })
+    const addDashedBtn = addButtons[addButtons.length - 1]
     fireEvent.click(addDashedBtn)
 
     // 在末尾展开新建工作内容编辑块
@@ -353,7 +354,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
     expect(titleInput).toBeInTheDocument()
 
     fireEvent.change(titleInput, { target: { value: '新增的落地实验工作项' } })
-    const submitBtn = screen.getByRole('button', { name: '添加工作内容' })
+    const submitBtn = screen.getByRole('button', { name: '添加' })
     fireEvent.click(submitBtn)
 
     await waitFor(() => {
@@ -440,7 +441,7 @@ describe('FocusCanvasContainer 沉浸长画布与双区大纲联动集成测试'
     const nameInput = screen.getByLabelText('经历名称')
     fireEvent.change(nameInput, { target: { value: '基础架构部高级前端技术专家' } })
 
-    const saveBtn = screen.getByRole('button', { name: '保存概况' })
+    const saveBtn = screen.getByRole('button', { name: '保存' })
     fireEvent.click(saveBtn)
 
     await waitFor(() => {

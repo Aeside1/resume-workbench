@@ -74,7 +74,7 @@ export function PlanCard({ plan, blockCount = 0, onSelect, onEdit, onFork, onArc
             <>
               <Button size="sm" variant="outline" aria-label="恢复简历方案" onPress={() => onRestore?.(plan)}>
                 <RotateCcw size={14} aria-hidden="true" />
-                恢复简历方案
+                恢复
               </Button>
               <Button size="sm" variant="danger" aria-label="彻底删除简历方案" onPress={() => onDelete?.(plan)}>
                 <Trash2 size={14} aria-hidden="true" />
@@ -93,7 +93,7 @@ export function PlanCard({ plan, blockCount = 0, onSelect, onEdit, onFork, onArc
               </Button>
               <Button size="sm" variant="ghost" aria-label="归档简历方案" onPress={() => onArchive?.(plan)}>
                 <Archive size={14} aria-hidden="true" />
-                归档简历方案
+                归档
               </Button>
             </>
           )}

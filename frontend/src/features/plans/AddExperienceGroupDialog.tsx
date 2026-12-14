@@ -104,7 +104,7 @@ export function AddExperienceGroupDialog({ isOpen, candidates, onClose, onPick }
                             已添加
                           </>
                         ) : (
-                          '添加到简历'
+                          '添加'
                         )}
                       </Button>
                     </li>

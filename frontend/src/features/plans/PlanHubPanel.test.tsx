@@ -113,7 +113,7 @@ describe('简历方案列表页', () => {
     const onSelectPlan = renderHub()
 
     fireEvent.click(await screen.findByRole('button', { name: '新建简历方案' }))
-    const submit = screen.getByRole('button', { name: '创建简历方案' })
+    const submit = screen.getByRole('button', { name: '创建' })
     expect(submit).toBeDisabled()
 
     fireEvent.change(screen.getByLabelText('方案名称'), { target: { value: '2026 全栈岗' } })
@@ -134,7 +134,7 @@ describe('简历方案列表页', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '编辑简历方案' }))
     fireEvent.change(screen.getByLabelText('方案名称'), { target: { value: '2026 后端岗（支付）' } })
-    fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => {
       expect(mocked.updateResumePlan).toHaveBeenCalledWith('test-token', 7, {

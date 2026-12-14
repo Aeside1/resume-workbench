@@ -186,13 +186,13 @@ describe('modelSettings 与 ModelSettingsModal 多渠道个人模型配置', () 
     expect(within(dialog).getByText(/160,000 tokens（80%）/)).toBeInTheDocument()
 
     // 首次拉取失败：脱敏不泄露密钥
-    fireEvent.click(within(dialog).getByRole('button', { name: '获取模型列表' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '获取模型' }))
     const alert = await within(dialog).findByRole('alert')
     expect(alert).toHaveTextContent('模型或接口鉴权失败（401/403）')
     expect(alert.textContent).not.toContain('sk-local-test-999')
 
     // 再次拉取成功：自动回填 /v1、跳过 embedding 选 qwen-plus，并展开列表
-    fireEvent.click(within(dialog).getByRole('button', { name: '获取模型列表' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '获取模型' }))
     await waitFor(() =>
       expect(mocked.fetchCustomModels).toHaveBeenLastCalledWith('user-token', {
         provider: 'openai-compatible',
@@ -230,7 +230,7 @@ describe('modelSettings 与 ModelSettingsModal 多渠道个人模型配置', () 
     expect(await within(dialog).findByText(/对话连通性测试通过（耗时 312 ms，模型回复：OK）/)).toBeInTheDocument()
 
     // 保存第一个渠道
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存配置' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     expect(onSaved).toHaveBeenCalledWith(true)
     expect(loadPersonalModelState()?.profiles).toHaveLength(1)
     expect(readRuntimeModelConfigPayload()?.context_window).toBe(200_000)
@@ -243,7 +243,7 @@ describe('modelSettings 与 ModelSettingsModal 多渠道个人模型配置', () 
     fireEvent.click(within(reopened).getByRole('button', { name: 'Anthropic' }))
     fireEvent.change(within(reopened).getByLabelText('API Key'), { target: { value: 'sk-ant-second' } })
     fireEvent.change(within(reopened).getByLabelText('Model Name'), { target: { value: 'claude-sonnet-4-5' } })
-    fireEvent.click(within(reopened).getByRole('button', { name: '保存配置' }))
+    fireEvent.click(within(reopened).getByRole('button', { name: '保存' }))
 
     const twoState = loadPersonalModelState()
     expect(twoState?.profiles).toHaveLength(2)
@@ -259,7 +259,7 @@ describe('modelSettings 与 ModelSettingsModal 多渠道个人模型配置', () 
     rerender(<ModelSettingsModal isOpen={false} token="user-token" onClose={onClose} onSaved={onSaved} />)
     rerender(<ModelSettingsModal isOpen token="user-token" onClose={onClose} onSaved={onSaved} />)
     const thirdOpen = screen.getByRole('dialog', { name: '个人模型设置' })
-    fireEvent.click(within(thirdOpen).getByRole('button', { name: '删除此渠道' }))
+    fireEvent.click(within(thirdOpen).getByRole('button', { name: '删除渠道' }))
     fireEvent.click(within(thirdOpen).getByRole('button', { name: '确认删除' }))
     expect(loadPersonalModelState()?.profiles).toHaveLength(1)
     expect(loadPersonalModelState()?.profiles[0].modelName).toBe('qwen-max')

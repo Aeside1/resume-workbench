@@ -200,7 +200,7 @@ export function CreateExperienceModal({
                 variant="primary"
                 isDisabled={submitting || !draft.name.trim()}
               >
-                {submitting ? '创建中...' : '创建经历分组'}
+                {submitting ? '创建中...' : '创建'}
               </Button>
             </Modal.Footer>
           </Modal.Dialog>

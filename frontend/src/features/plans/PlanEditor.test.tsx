@@ -185,7 +185,7 @@ function renderEditor() {
 async function addExperienceBlock() {
   renderEditor()
   await screen.findByText('先添加一段经历')
-  fireEvent.click(screen.getAllByRole('button', { name: '添加经历分组' })[0])
+  fireEvent.click(screen.getAllByRole('button', { name: '添加经历' })[0])
 
   const dialog = await screen.findByRole('dialog', { name: '添加经历分组' })
   fireEvent.click(within(dialog).getByRole('button', { name: '添加经历分组 支付平台实习' }))

@@ -67,7 +67,7 @@ describe('EditExperienceModal 经历分组编辑弹窗', () => {
     const nameInput = screen.getByLabelText('经历名称')
     fireEvent.change(nameInput, { target: { value: '微信支付核心系统架构' } })
 
-    const saveBtn = screen.getByRole('button', { name: '保存修改' })
+    const saveBtn = screen.getByRole('button', { name: '保存' })
     fireEvent.click(saveBtn)
 
     expect(handleSubmit).toHaveBeenCalledWith(

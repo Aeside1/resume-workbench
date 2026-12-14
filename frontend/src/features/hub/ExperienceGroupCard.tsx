@@ -110,7 +110,7 @@ export function ExperienceGroupCard({
                   onPress={handleRestore}
                 >
                   <RotateCcw size={14} aria-hidden="true" />
-                  恢复经历分组
+                  恢复
                 </Button>
                 <Button
                   size="sm"
@@ -140,7 +140,7 @@ export function ExperienceGroupCard({
                   onPress={handleArchive}
                 >
                   <Archive size={14} aria-hidden="true" />
-                  归档经历分组
+                  归档
                 </Button>
               </>
             )}

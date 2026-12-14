@@ -728,7 +728,7 @@ export function ModelSettingsModal({
                       ) : (
                         <RefreshCw size={14} aria-hidden="true" />
                       )}
-                      <span>{isFetchingModels ? '正在获取...' : '获取模型列表'}</span>
+                      <span>{isFetchingModels ? '正在获取...' : '获取模型'}</span>
                     </Button>
                   </div>
                 </div>
@@ -934,7 +934,7 @@ export function ModelSettingsModal({
                       onPress={() => setConfirmingDelete(true)}
                     >
                       <Trash2 size={14} aria-hidden="true" />
-                      <span>删除此渠道</span>
+                      <span>删除渠道</span>
                     </Button>
                   ))}
               </div>
@@ -961,7 +961,7 @@ export function ModelSettingsModal({
                   isDisabled={isFetchingModels || isTestingConnection}
                   onPress={handleSave}
                 >
-                  保存配置
+                  保存
                 </Button>
               </div>
             </Modal.Footer>

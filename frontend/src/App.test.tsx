@@ -156,14 +156,15 @@ describe('认证后的工作台（2.0 顶栏导航与默认对话页）', () => 
     fireEvent.click(screen.getAllByRole('button', { name: /新建经历分组/ })[0])
     const modal = await screen.findByRole('dialog', { name: '新建经历分组' })
     fireEvent.change(within(modal).getByLabelText('经历名称'), { target: { value: '电商中台重构' } })
-    fireEvent.click(within(modal).getByRole('button', { name: '创建经历分组' }))
+    fireEvent.click(within(modal).getByRole('button', { name: '创建' }))
 
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: '电商中台重构' })).toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: /添加具体工作内容/ }))
+    const addButtons = screen.getAllByRole('button', { name: '新增工作内容' })
+    fireEvent.click(addButtons[addButtons.length - 1])
     fireEvent.change(screen.getByLabelText('工作项标题'), { target: { value: '梳理状态流转' } })
     pasteMarkdown(screen.getByLabelText('草稿正文'), '重构下单与支付链路')
-    fireEvent.click(screen.getByRole('button', { name: '添加工作内容' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加' }))
 
     await waitFor(() => expect(mocked.createWorkContent).toHaveBeenCalled())
     expect(screen.getByRole('heading', { level: 3, name: '梳理状态流转' })).toBeInTheDocument()

@@ -133,7 +133,7 @@ describe('ExperienceHubPanel 经历管理 Hub', () => {
 
     fireEvent.change(screen.getByLabelText('经历名称'), { target: { value: '字节跳动基础架构实习' } })
     fireEvent.change(screen.getByLabelText('组织或项目归属'), { target: { value: '字节跳动' } })
-    fireEvent.click(screen.getByRole('button', { name: '创建经历分组' }))
+    fireEvent.click(screen.getByRole('button', { name: '创建' }))
 
     await waitFor(() => {
       expect(mocked.createExperienceGroup).toHaveBeenCalled()
@@ -276,7 +276,7 @@ describe('ExperienceHubPanel 经历管理 Hub', () => {
     const nameInput = screen.getByLabelText('经历名称')
     fireEvent.change(nameInput, { target: { value: '微信支付核心系统开发' } })
 
-    const submitBtn = screen.getByRole('button', { name: '保存修改' })
+    const submitBtn = screen.getByRole('button', { name: '保存' })
     fireEvent.click(submitBtn)
 
     await waitFor(() => {

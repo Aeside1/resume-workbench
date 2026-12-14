@@ -195,7 +195,7 @@ export function FocusCanvasDocument({
                       type="submit"
                       variant="primary"
                     >
-                      添加工作内容
+                      添加
                     </Button>
                     <Button
                       type="button"
@@ -215,7 +215,7 @@ export function FocusCanvasDocument({
               onPress={onStartCreateNew}
             >
               <Plus size={18} aria-hidden="true" />
-              <span>添加具体工作内容</span>
+              <span>新增工作内容</span>
             </Button>
           ))}
         </div>

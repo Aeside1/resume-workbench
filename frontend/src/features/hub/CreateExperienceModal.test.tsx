@@ -22,7 +22,7 @@ describe('CreateExperienceModal', () => {
     expect(screen.getByLabelText('开始日期')).toBeInTheDocument()
     expect(screen.getByLabelText('结束日期')).toBeInTheDocument()
     expect(screen.getByLabelText('整体说明')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '创建经历分组' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '创建' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument()
   })
 
@@ -70,7 +70,7 @@ describe('CreateExperienceModal', () => {
     fireEvent.change(screen.getByLabelText('结束日期'), { target: { value: '2024-08-31' } })
     fireEvent.change(screen.getByLabelText('整体说明'), { target: { value: '负责离线计算与资产治理工作。' } })
 
-    fireEvent.click(screen.getByRole('button', { name: '创建经历分组' }))
+    fireEvent.click(screen.getByRole('button', { name: '创建' }))
 
     await waitFor(() => {
       expect(handleSubmit).toHaveBeenCalledWith({
@@ -97,7 +97,7 @@ describe('CreateExperienceModal', () => {
     )
 
     fireEvent.change(screen.getByLabelText('经历名称'), { target: { value: '   ' } })
-    fireEvent.click(screen.getByRole('button', { name: '创建经历分组' }))
+    fireEvent.click(screen.getByRole('button', { name: '创建' }))
 
     expect(handleSubmit).not.toHaveBeenCalled()
   })

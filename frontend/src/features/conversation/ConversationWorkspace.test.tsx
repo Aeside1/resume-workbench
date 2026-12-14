@@ -1693,14 +1693,14 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
 
     // 默认折叠诊断详情，点击后展示模型、Request ID、输入 Token 与原始报错
     expect(within(alert).queryByText('chatcmpl-lingxi-12345')).not.toBeInTheDocument()
-    fireEvent.click(within(alert).getByRole('button', { name: '查看诊断详情' }))
+    fireEvent.click(within(alert).getByRole('button', { name: '诊断详情' }))
     expect(within(alert).getByText('deepseek / deepseek-v4.1-flash')).toBeInTheDocument()
     expect(within(alert).getByText('chatcmpl-lingxi-12345')).toBeInTheDocument()
     expect(within(alert).getByText('9636')).toBeInTheDocument()
     expect(within(alert).getByText('[上游错误] AI服务异常')).toBeInTheDocument()
 
     // 点击「重试本轮」调用 retryConversationTurn 并消费流式回复
-    fireEvent.click(within(alert).getByRole('button', { name: '重试本轮' }))
+    fireEvent.click(within(alert).getByRole('button', { name: '重试' }))
     await waitFor(() =>
       expect(mocked.retryConversationTurn).toHaveBeenCalledWith('user-token', 201, {})
     )
@@ -1818,7 +1818,7 @@ describe('ConversationWorkspace 左侧历史管理、回放与个人模型透传
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByText('模型执行异常')).toBeInTheDocument()
     expect(within(alert).queryByText(/可点击「重试」/)).not.toBeInTheDocument()
-    expect(within(alert).queryByRole('button', { name: '重试本轮' })).not.toBeInTheDocument()
-    expect(within(alert).getByRole('button', { name: '查看诊断详情' })).toBeInTheDocument()
+    expect(within(alert).queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
+    expect(within(alert).getByRole('button', { name: '诊断详情' })).toBeInTheDocument()
   })
 })

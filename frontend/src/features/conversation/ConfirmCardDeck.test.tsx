@@ -248,9 +248,9 @@ describe('ConfirmCardDeck 只读确认卡片组件', () => {
     // 2. 具体工作内容（长正文可展开/收起）
     fireEvent.click(screen.getByRole('button', { name: '下一张卡片' }))
     expect(screen.getByRole('heading', { name: '支付对账自动化' })).toBeInTheDocument()
-    const expandBtn = screen.getByRole('button', { name: '展开完整正文' })
+    const expandBtn = screen.getByRole('button', { name: '展开全部' })
     fireEvent.click(expandBtn)
-    expect(screen.getByRole('button', { name: '收起正文' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '收起' })).toBeInTheDocument()
 
     // 3. 归档
     fireEvent.click(screen.getByRole('button', { name: '下一张卡片' }))

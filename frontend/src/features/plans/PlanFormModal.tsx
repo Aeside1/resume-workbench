@@ -107,7 +107,7 @@ export function PlanFormModal({ isOpen, plan = null, onClose, onSubmit }: PlanFo
                 variant="primary"
                 isDisabled={submitting || !draft.name.trim()}
               >
-                {submitting ? '保存中...' : isEditing ? '保存修改' : '创建简历方案'}
+                {submitting ? '保存中...' : isEditing ? '保存' : '创建'}
               </Button>
             </Modal.Footer>
           </Modal.Dialog>

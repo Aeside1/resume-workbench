@@ -282,9 +282,9 @@ export function PlanEditor({ session, plan, saveStatus, onSaveStatusChange, onEx
               <History size={14} aria-hidden="true" />
               历史版本
             </Button>
-            <Button size="sm" variant="ghost" onPress={handleDownload}>
+            <Button size="sm" variant="ghost" aria-label="下载简历文稿" onPress={handleDownload}>
               <Download size={14} aria-hidden="true" />
-              下载简历文稿
+              下载
             </Button>
           </>
         }
@@ -321,7 +321,7 @@ export function PlanEditor({ session, plan, saveStatus, onSaveStatusChange, onEx
             <div className="plan-editor-toolbar">
               <Button variant="primary" size="sm" onPress={() => void handleOpenAddGroup()}>
                 <Plus size={15} aria-hidden="true" />
-                添加经历分组
+                添加经历
               </Button>
               <span className="plan-editor-hint">板块由经历分组的类型自动决定；已归档的内容不会再出现在候选里。</span>
             </div>
@@ -334,8 +334,8 @@ export function PlanEditor({ session, plan, saveStatus, onSaveStatusChange, onEx
             ) : !loading && blocks.length === 0 ? (
               <EmptyStateCard
                 title="先添加一段经历"
-                description="这份简历还是空的。点「添加经历分组」把一段实习或项目经历纳入方案，再在块内挑简历亮点。"
-                actionLabel="添加经历分组"
+                description="这份简历还是空的。点「添加经历」把一段实习或项目经历纳入方案，再在块内挑简历亮点。"
+                actionLabel="添加经历"
                 actionIcon={<Plus size={16} aria-hidden="true" />}
                 onAction={() => void handleOpenAddGroup()}
                 icon={<FilePlus2 size={32} aria-hidden="true" />}

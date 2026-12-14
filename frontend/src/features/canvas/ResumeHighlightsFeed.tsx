@@ -428,7 +428,7 @@ export function ResumeHighlightsFeed({
             aria-label="新建简历亮点"
           >
             <Plus className="add-version-icon" size={16} aria-hidden="true" />
-            <span>新建简历亮点</span>
+            <span>新建亮点</span>
           </Button>
         </footer>
       )}

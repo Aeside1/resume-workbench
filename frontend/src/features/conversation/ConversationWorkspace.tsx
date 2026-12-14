@@ -279,7 +279,7 @@ function TurnErrorCard({
                 onPress={onRetry}
               >
                 <RotateCcw size={13} aria-hidden="true" />
-                <span>{isRetrying ? '重试中...' : '重试本轮'}</span>
+                <span>{isRetrying ? '重试中...' : '重试'}</span>
               </Button>
               <Button
                 size="sm"
@@ -300,7 +300,7 @@ function TurnErrorCard({
               aria-expanded={detailsOpen}
               onPress={() => setDetailsOpen((prev) => !prev)}
             >
-              <span>{detailsOpen ? '收起诊断详情' : '查看诊断详情'}</span>
+              <span>{detailsOpen ? '收起详情' : '诊断详情'}</span>
               <motion.span
                 className="cc-expand-chevron"
                 aria-hidden="true"

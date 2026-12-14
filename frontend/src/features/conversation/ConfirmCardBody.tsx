@@ -63,7 +63,7 @@ function LongWorkText({ text }: { text: string }) {
         aria-expanded={expanded}
         onPress={() => setExpanded((prev) => !prev)}
       >
-        <span>{expanded ? '收起正文' : '展开完整正文'}</span>
+        <span>{expanded ? '收起' : '展开全部'}</span>
         <motion.span
           className="cc-expand-chevron"
           aria-hidden="true"

@@ -190,7 +190,7 @@ export function ExperienceOverviewSection({ group, onUpdate }: ExperienceOvervie
                 variant="primary"
                 isDisabled={!draft.name.trim() || saving}
               >
-                {saving ? '保存中...' : '保存概况'}
+                {saving ? '保存中...' : '保存'}
               </Button>
               <Button
                 type="button"
@@ -247,7 +247,7 @@ export function ExperienceOverviewSection({ group, onUpdate }: ExperienceOvervie
                   onPress={() => setIsEditing(true)}
                 >
                   <Pencil size={14} aria-hidden="true" />
-                  编辑概况
+                  编辑
                 </Button>
               )}
             </div>
