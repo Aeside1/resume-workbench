@@ -70,6 +70,11 @@
 .markdown-body-render .md-codeblock-node > pre.md-codeblock-pre {
   margin: 0;
   padding-top: 2.35em;
+  overflow-x: auto;
+}
+
+.markdown-body-render .md-codeblock-node > pre.md-codeblock-pre code {
+  white-space: pre;
 }
 
 .md-codeblock-toolbar {

@@ -1,4 +1,4 @@
-import { Extension, markInputRule, mergeAttributes, type AnyExtension, type JSONContent } from '@tiptap/core'
+import { Extension, markInputRule, type AnyExtension, type JSONContent } from '@tiptap/core'
 import { ReactNodeViewRenderer } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Highlight from '@tiptap/extension-highlight'
@@ -6,26 +6,18 @@ import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { TableKit } from '@tiptap/extension-table'
 import { Markdown, MarkdownManager } from '@tiptap/markdown'
 import { CodeBlockNodeView } from './CodeBlockNodeView'
-import { getCodeLanguageDisplayLabel, normalizeMarkdownInput, sharedLowlight } from './markdownRenderer'
+import { normalizeMarkdownInput, sharedLowlight } from './markdownRenderer'
 
 /** 在官方 CodeBlockLowlight 基础上挂载 ReactNodeViewRenderer，提供右上角语言下拉选择器 */
 const InteractiveCodeBlockLowlight = CodeBlockLowlight.extend({
-  renderHTML({ node, HTMLAttributes }) {
-    const rawLang = typeof node.attrs.language === 'string' ? node.attrs.language.trim() : ''
-    const displayLabel = getCodeLanguageDisplayLabel(rawLang)
-    const preAttrs = mergeAttributes(
-      this.options.HTMLAttributes,
-      HTMLAttributes,
-      displayLabel ? { 'data-language': displayLabel } : {}
-    )
-    const codeAttrs = rawLang
-      ? { class: `${this.options.languageClassPrefix}${rawLang}` }
-      : {}
-    return ['pre', preAttrs, ['code', codeAttrs, 0]]
-  },
-
   addNodeView() {
-    return ReactNodeViewRenderer(CodeBlockNodeView)
+    return ReactNodeViewRenderer(CodeBlockNodeView, {
+      // contentDOM 位于 <code> 内，采用行内 <span> 保持合法 HTML 结构
+      contentDOMElementTag: 'span',
+      // 阻断右上角语言选择栏内的点击/键盘事件穿透给 ProseMirror，避免抢占选区
+      stopEvent: ({ event }) =>
+        event.target instanceof Element && !!event.target.closest('.md-codeblock-toolbar')
+    })
   }
 })
 

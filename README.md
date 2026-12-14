@@ -85,7 +85,7 @@ User
 | 经历分组 | 创建、编辑、排序、归档、恢复、彻底删除 |
 | 具体工作内容 | 创建、编辑、排序、归档、恢复、彻底删除；详细记录 / 技术材料 / 结果数据 / 补充说明 |
 | 简历亮点 | 同一工作内容下多条亮点：创建、编辑、复制、排序、归档、恢复、彻底删除（被引用时拒绝并提示） |
-| 沉浸编辑 | 富文本 Markdown 编辑（Milkdown / ProseMirror）、自动保存与保存状态提示、专注写作区 |
+| 沉浸编辑 | 富文本 Markdown 即时渲染编辑（Tiptap v3 / ProseMirror）、GFM 表格与代码块语言高亮、自动保存与专注写作区 |
 
 ### 开发中：简历组合（结构未定）
 
@@ -108,7 +108,7 @@ User
 
 | 层 | 选型 |
 | --- | --- |
-| 前端 | React 19 · TypeScript 5.7 · Vite 6 · HeroUI v3（React Aria）· Tailwind CSS 4 · Milkdown / ProseMirror · framer-motion |
+| 前端 | React 19 · TypeScript 5.7 · Vite 6 · HeroUI v3（React Aria）· Tailwind CSS 4 · Tiptap v3（ProseMirror）· framer-motion |
 | 后端 | Python 3.11 · FastAPI · SQLAlchemy 2 · psycopg 3 · Pydantic 2 |
 | 数据库 | PostgreSQL 16 |
 | 部署 | Docker Compose：nginx（静态前端）+ uvicorn（API）+ postgres |

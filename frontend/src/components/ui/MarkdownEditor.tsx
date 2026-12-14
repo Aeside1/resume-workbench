@@ -170,6 +170,7 @@ export function MarkdownEditor({
     if (cached) {
       editor = cached
       if (editor.isDestroyed) {
+        // 先挂载到游离容器确保本 effect 内可同步读取 editor.view.dom，再由下方 <EditorContent> 接管 DOM 与 Portals
         editor.mount(document.createElement('div'))
       }
       const cachedMarkdown = getEditorMarkdown(editor)
@@ -179,6 +180,7 @@ export function MarkdownEditor({
     } else {
       const normalized = normalizeMarkdownInput(latestValueRef.current || '')
       editor = new Editor({
+        // 游离容器仅用于首帧同步初始化 view.dom，随后交由 <EditorContent> 迁入实际挂载点
         element: document.createElement('div'),
         extensions: createTiptapExtensions(),
         content: normalized,

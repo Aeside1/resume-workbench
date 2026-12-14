@@ -23,6 +23,7 @@ export function CodeBlockNodeView({
         <Select
           aria-label="代码块语言"
           className="md-codeblock-lang-select"
+          isDisabled={!editor.isEditable}
           selectedKey={activeLang}
           onSelectionChange={(key) => {
             if (key === null) return
