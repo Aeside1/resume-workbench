@@ -2,7 +2,7 @@
 
 - **状态（Status）**：Accepted（已确认）
 - **日期（Date）**：2026-09-19
-- **关联文档**：[CONTEXT.md](../CONTEXT.md)、[ADR 003](003-resume-plan-reference-and-archive-model.md)、[AGENTS.md](../../AGENTS.md)
+- **关联文档**：[CONTEXT.md](../CONTEXT.md)、[ADR 003](003-resume-plan-reference-and-archive-model.md)、[ADR 009](009-brand-identity-and-mark-system.md)、[AGENTS.md](../../AGENTS.md)
 
 ---
 

@@ -33,7 +33,7 @@
   border-right: 1px solid var(--border);
 }
 
-/* 品牌标识与流程步骤的图标底座共用一套外观（仓库既有同类：EmptyStateCard 的图标底座） */
+/* 流程步骤的图标底座（仓库既有同类：EmptyStateCard 的图标底座） */
 .auth-icon-tile {
   display: inline-flex;
   align-items: center;
@@ -43,6 +43,16 @@
   border-radius: var(--radius-lg);
   background: var(--accent-soft);
   color: var(--accent-soft-foreground);
+}
+
+/* 品牌标识容器：采用无框纯标呈现，与步骤功能图标底座解耦（ADR 009） */
+.auth-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
 }
 
 .auth-brand {

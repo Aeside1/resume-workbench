@@ -63,6 +63,14 @@
   /* 沿用简历工作台原有品牌蓝作为主强调色 */
   --accent: #0284c7;
 
+  /* 品牌标识流光渐变色阶与白盾载体色（ADR 009：深浅主题保持一致的高辨识度青紫炫彩） */
+  --brand-mark-stop-1: #10e4b2;
+  --brand-mark-stop-2: #38bdf8;
+  --brand-mark-stop-3: #7c3aed;
+  --brand-mark-stop-4: #d946ef;
+  --brand-mark-shield-bg: #ffffff;
+  --brand-mark-shield-border: #e2e8f0;
+
   /* 表单控件常驻于 Card（--surface）之上，而 HeroUI 默认的 --field-background
      与 --surface 同色、--field-border 为 transparent，会让字段在卡片内"隐身"。
      这里改走页面背景色并显式给边框，使字段在深浅两色下都可辨。 */

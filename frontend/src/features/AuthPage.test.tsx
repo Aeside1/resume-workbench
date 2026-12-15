@@ -15,8 +15,9 @@ afterEach(cleanup)
 
 describe('AuthPage 双栏认证页', () => {
   it('左栏交代系统定位与「你会这样用它」四步', () => {
-    render(<AuthPage onAuthenticated={vi.fn()} />)
+    const { container } = render(<AuthPage onAuthenticated={vi.fn()} />)
 
+    expect(container.querySelector('.auth-brand-mark svg[data-brand-mark="plain"]')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: /先沉淀经历/ })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: '你会这样用它' })).toBeInTheDocument()
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@heroui/react'
-import { FileText, LogIn, LogOut, Menu, Moon, Settings, User } from 'lucide-react'
+import { LogIn, LogOut, Menu, Moon, Settings, User } from 'lucide-react'
+import { BrandMark } from '../components/ui/BrandMark'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import { isGuestSession, type Session } from '../session'
 
@@ -77,7 +78,7 @@ export function GlobalTopbar({
 
         <div className="app-brand">
           <span className="app-brand-mark" aria-hidden="true">
-            <FileText size={15} strokeWidth={2.2} />
+            <BrandMark size={28} />
           </span>
           <span className="app-brand-name">简历工作台</span>
         </div>

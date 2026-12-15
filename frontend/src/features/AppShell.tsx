@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { Button, CloseIcon } from '@heroui/react'
-import { FileText } from 'lucide-react'
+import { BrandMark } from '../components/ui/BrandMark'
 import type { Session } from '../session'
 import { GlobalTopbar, type AppNavItem } from './GlobalTopbar'
 import { useMediaQuery } from './useMediaQuery'
@@ -115,7 +115,7 @@ export function AppShell({
             <div className="app-nav-drawer-header">
               <div className="app-brand">
                 <span className="app-brand-mark" aria-hidden="true">
-                  <FileText size={15} strokeWidth={2.2} />
+                  <BrandMark size={28} />
                 </span>
                 <span className="app-brand-name">简历工作台</span>
               </div>

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react'
 import { Button, Card, Chip, Input, Label } from '@heroui/react'
-import { ChevronDown, FileText, FolderKanban, ListChecks, NotebookPen, ShieldCheck, Sparkles } from 'lucide-react'
+import { ChevronDown, FileText, FolderKanban, ListChecks, ShieldCheck, Sparkles } from 'lucide-react'
+import { BrandMark } from '../components/ui/BrandMark'
 import { api, AuthResponse } from '../api'
 
 type Props = {
@@ -66,8 +67,8 @@ export function AuthPage({ onAuthenticated, onContinueAsGuest }: Props) {
       <div className="auth-layout">
         <section className="auth-intro" aria-labelledby="auth-intro-title">
           <div className="auth-brand">
-            <span className="auth-icon-tile" aria-hidden="true">
-              <NotebookPen size={20} />
+            <span className="auth-brand-mark" aria-hidden="true">
+              <BrandMark size={36} />
             </span>
             <span className="auth-brand-name">简历工作台</span>
             <Chip size="sm" variant="soft" color="default">

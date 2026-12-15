@@ -47,9 +47,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  flex: none;
 }
 
 .app-brand-name {

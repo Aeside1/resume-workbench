@@ -51,13 +51,14 @@ afterEach(() => {
 describe('AppShell 全局顶栏导航', () => {
   it('渲染品牌标识与四个顶栏页签导航，无旧左侧全局导航残留', () => {
     const onSelect = vi.fn()
-    render(
+    const { container } = render(
       <AppShell session={mockSession} onLogout={vi.fn()} navigationItems={makeNavItems('conversation', onSelect)}>
         <div>主内容</div>
       </AppShell>
     )
 
     expect(screen.getByText('简历工作台')).toBeInTheDocument()
+    expect(container.querySelector('.app-brand-mark svg[data-brand-mark="plain"]')).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: '主导航' })
     expect(within(nav).getByRole('button', { name: '对话' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('button', { name: '工作台概览' })).not.toHaveAttribute('aria-current')

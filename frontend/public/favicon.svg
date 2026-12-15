@@ -1,0 +1,23 @@
+<!--
+  简历工作台站点图标（Favicon）
+  设计规格见 docs/adr/009-brand-identity-and-mark-system.md：
+  采用白盾载体 + C3 流光连韵 W × G3 高反差青紫渐变，确保深浅色浏览器标签页均具高辨识度。
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="brand-favicon-grad" x1="22" y1="92" x2="102" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10E4B2" />
+      <stop offset="28%" stop-color="#38BDF8" />
+      <stop offset="60%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#D946EF" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="#FFFFFF" />
+  <rect x="2.75" y="2.75" width="122.5" height="122.5" rx="27.25" stroke="#E2E8F0" stroke-width="1.5" />
+  <g transform="translate(8, 9) scale(0.86) translate(-2, 0)">
+    <path
+      d="M 14.5 52.8 C 12.8 52.2 13.4 49.6 15.5 48.2 C 21.8 44 28.5 40.2 33.2 41.2 C 37.5 42.2 38.2 47.2 37.8 55.5 C 37.2 66.5 36.8 77.8 38.2 84.5 C 38.9 87.5 41 87.6 42.8 84.5 C 50.8 70.5 59.8 52.5 67.2 42.2 C 71.8 35.8 79.2 37.2 79 46.2 C 78.8 55.2 77.8 67.5 78.8 74.8 C 79.3 78.2 81.5 78.5 83.8 75.2 C 94.5 60 104.5 41.5 115.2 25.5 C 116.6 23.4 119 24.8 117.6 27.4 C 109.2 43.8 98.5 69 87.8 86.2 C 80.5 98 70.2 97.2 67.6 86 C 65.6 77.2 66.5 64 67.8 53.5 C 61.2 64.5 51.8 84.2 44.8 95.8 C 37.2 108.2 26.8 106.8 24.4 94.2 C 22.4 83.5 23.6 66 23.8 56.2 C 23.9 52.5 22.2 51.8 19.2 52.6 C 17.2 53.2 15.6 53.2 14.5 52.8 Z"
+      fill="url(#brand-favicon-grad)"
+    />
+  </g>
+</svg>
